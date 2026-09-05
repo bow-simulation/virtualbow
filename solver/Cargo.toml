@@ -5,6 +5,7 @@ members = [
     "virtualbow",
     "virtualbow_fem",
     "virtualbow_num",
+    "virtualbow_exp",
     "virtualbow_cli",
     "virtualbow_ffi",
     "virtualbow_gui",
