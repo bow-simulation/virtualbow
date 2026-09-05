@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 virtualbow = { version = "0.10.0", path = "../virtualbow" }
 nalgebra.workspace = true
+iter_num_tools.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
