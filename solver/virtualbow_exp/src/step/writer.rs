@@ -155,6 +155,20 @@ impl Display for SiUnit {
     }
 }
 
+// Application protocol that the written files conform to.
+//
+// This is AP214, which is the protocol that the entities used here belong to: the
+// product structure around an ADVANCED_BREP_SHAPE_REPRESENTATION, and colors by way of
+// a MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION. It is also the most widely
+// supported protocol for a solid model with colors.
+//
+// Moving to its successor AP242 would mean replacing the application context and the
+// protocol definition in add_shape_definition_representation as well, not just the
+// declaration here. The two must agree, otherwise the file claims to be something that
+// it isn't.
+const SCHEMA_IDENTIFIER: &str = "AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }";
+const SCHEMA_DESCRIPTION: &str = "STEP AP214";
+
 // Wrapper over a tiny subset of the STEP format.
 //
 // This only assembles entity instances and writes them out, it does not check that the
@@ -369,9 +383,9 @@ impl Step {
         writeln!(writer, "ISO-10303-21;")?;
 
         writeln!(writer, "HEADER;")?;
-        writeln!(writer, "FILE_DESCRIPTION(('STEP AP242'),'1');")?;
+        writeln!(writer, "FILE_DESCRIPTION(({}),'1');", format_string(SCHEMA_DESCRIPTION))?;
         writeln!(writer, "FILE_NAME({},{},(' '),(' '),{},' ',' ');", format_string(&self.name), format_string(&self.timestamp), format_string(&self.preprocessor))?;
-        writeln!(writer, "FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF  {{1 0 10303 442 1 1 4}}'));")?;
+        writeln!(writer, "FILE_SCHEMA(({}));", format_string(SCHEMA_IDENTIFIER))?;
         writeln!(writer, "ENDSEC;")?;
 
         writeln!(writer, "DATA;")?;

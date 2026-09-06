@@ -32,15 +32,31 @@ fn test_file_structure() {
     assert_eq!(lines, [
         "ISO-10303-21;",
         "HEADER;",
-        "FILE_DESCRIPTION(('STEP AP242'),'1');",
+        "FILE_DESCRIPTION(('STEP AP214'),'1');",
         "FILE_NAME('Export','2026-09-05T12:00:00',(' '),(' '),'VirtualBow 0.10',' ',' ');",
-        "FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF  {1 0 10303 442 1 1 4}'));",
+        "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
         "ENDSEC;",
         "DATA;",
         "#1=CARTESIAN_POINT('',(0.,1.,2.));",
         "ENDSEC;",
         "END-ISO-10303-21;",
     ]);
+}
+
+#[test]
+fn test_header_agrees_with_the_application_protocol() {
+    // The schema declared in the header and the application protocol in the data
+    // section describe the same thing and must not drift apart
+    let lines = write(|step| {
+        let context = step.add_geometric_representation_context(SiUnit::Radian, SiUnit::Steradian, SiUnit::Metre);
+        step.add_shape_definition_representation("Limb", &[], context);
+    });
+
+    let schema = lines.iter().find(|l| l.starts_with("FILE_SCHEMA")).expect("File has a schema");
+    let protocol = lines.iter().find(|l| l.contains("APPLICATION_PROTOCOL_DEFINITION")).expect("File has a protocol definition");
+
+    assert!(schema.contains("AUTOMOTIVE_DESIGN"), "Unexpected schema: {schema}");
+    assert!(protocol.contains("'automotive_design'"), "Unexpected protocol: {protocol}");
 }
 
 #[test]
