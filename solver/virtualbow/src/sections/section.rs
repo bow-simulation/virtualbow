@@ -204,6 +204,13 @@ impl LayeredCrossSection {
         &self.layers
     }
 
+    // Positions of the width control points. Those are the places where the width
+    // distribution can change its curvature, which is of interest when the limb is
+    // discretized for export or visualization.
+    pub fn width_args(&self) -> &[f64] {
+        self.width.args()
+    }
+
     // Computes the layer boundaries at normalized length n in [0, 1].
     // Also returns the layer heights as a byproduct.
     pub fn layer_bounds(&self, n: f64) -> (DVector<f64>, DVector<f64>) {
