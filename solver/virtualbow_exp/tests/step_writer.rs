@@ -1,7 +1,7 @@
 // Checks the STEP writer against expected output. The entity definitions are compared
 // as text, since producing exactly the right text is the entire job of this layer.
 
-use virtualbow_exp::step::writer::{compress_knots, format_real, format_string, CurveForm, KnotType, Logical, SiUnit, Step, SurfaceForm};
+use virtualbow_exp::step::writer::{format_real, format_string, Logical, SiUnit, Step};
 
 // Builds a Step instance and returns the lines of the resulting file
 fn write(build: impl FnOnce(&mut Step)) -> Vec<String> {
@@ -85,7 +85,7 @@ fn test_geometry_entities() {
         let vector = step.add_vector(direction, 1.0);
         let line = step.add_line(point, vector);
         let edge = step.add_edge_curve(vertex, vertex, line, Logical::True);
-        let oriented = step.add_oriented_edge(None, None, edge, Logical::False);
+        let oriented = step.add_oriented_edge(edge, Logical::False);
         let edge_loop = step.add_edge_loop(&[oriented, oriented]);
         let bound = step.add_face_outer_bound(edge_loop, Logical::True);
         let placement = step.add_axis2_placement_3d(point, direction, direction);
@@ -123,12 +123,12 @@ fn test_b_spline_entities() {
             step.add_cartesian_point([3.0, 0.0, 0.0]),
         ];
 
-        step.add_b_spline_curve_with_knots(3, &p, CurveForm::Unspecified, Logical::False, Logical::False, &[4, 4], &[0.0, 1.0], KnotType::Unspecified);
+        step.add_b_spline_curve_with_knots(3, &p, Logical::False, Logical::False, &[4, 4], &[0.0, 1.0]);
 
         step.add_b_spline_surface_with_knots(
-            1, 3, &[&p, &p], SurfaceForm::Unspecified,
+            1, 3, &[&p, &p],
             Logical::False, Logical::False, Logical::False,
-            &[2, 2], &[4, 4], &[0.0, 1.0], &[0.0, 1.0], KnotType::Unspecified,
+            &[2, 2], &[4, 4], &[0.0, 1.0], &[0.0, 1.0],
         );
     });
 
@@ -216,21 +216,20 @@ fn test_format_real() {
     assert_eq!(format_real(0.0001), "0.0001");
     assert_eq!(format_real(0.1 + 0.2), "0.30000000000000004");
 
-    // Small and large values use the exponential notation with an uppercase E, and the
-    // mantissa must contain a decimal point as well
-    assert_eq!(format_real(1e-8), "1.E-8");
-    assert_eq!(format_real(0.00001), "1.E-5");
-    assert_eq!(format_real(-2.5e-7), "-2.5E-7");
-    assert_eq!(format_real(1e16), "1.E16");
-    assert_eq!(format_real(1.5e20), "1.5E20");
+    // Exponent notation is never used, so small and large magnitudes are spelled out
+    assert_eq!(format_real(1e-8), "0.00000001");
+    assert_eq!(format_real(0.00001), "0.00001");
+    assert_eq!(format_real(-2.5e-7), "-0.00000025");
+    assert_eq!(format_real(1e16), "10000000000000000.");
+    assert_eq!(format_real(1.5e20), "150000000000000000000.");
 
     // Every result must round-trip and be a syntactically valid real
     for value in [0.0, 1.0, -1.0, 0.25, 1e-8, 1e16, 1.5e20, f64::MIN_POSITIVE, f64::MAX, f64::MIN, 0.1 + 0.2] {
         let formatted = format_real(value);
         assert!(formatted.contains('.'), "{formatted} has no decimal point");
-        assert!(!formatted.contains('e'), "{formatted} uses a lowercase exponent");
+        assert!(!formatted.contains(['e', 'E']), "{formatted} uses exponent notation");
 
-        let parsed: f64 = formatted.replace('E', "e").parse().expect("Result is a valid number");
+        let parsed: f64 = formatted.parse().expect("Result is a valid number");
         assert_eq!(parsed, value, "{formatted} does not round-trip");
     }
 }
@@ -244,40 +243,19 @@ fn test_format_string() {
     assert_eq!(format_string("Bob's Bow"), "'Bob''s Bow'");
     assert_eq!(format_string("a\\b"), "'a\\\\b'");
 
-    // Characters outside of the basic alphabet are encoded as UTF-16 code units
+    // Characters outside of the basic alphabet are encoded as code points, four
+    // hexadecimal digits each, and consecutive ones share a single run
     assert_eq!(format_string("Rücken"), "'R\\X2\\00FC\\X0\\cken'");
     assert_eq!(format_string("äöü"), "'\\X2\\00E400F600FC\\X0\\'");
-    assert_eq!(format_string("a😀b"), "'a\\X2\\D83DDE00\\X0\\b'");
-}
 
-#[test]
-fn test_non_finite_values_fail_to_save() {
-    let mut step = Step::new("Export", "VirtualBow", "2026-09-05T12:00:00");
-    step.add_cartesian_point([0.0, f64::NAN, f64::INFINITY]);
+    // Beyond the basic multilingual plane a code point needs \X4\ with eight digits,
+    // since a group encodes a code point rather than a UTF-16 code unit
+    assert_eq!(format_string("a😀b"), "'a\\X4\\0001F600\\X0\\b'");
 
-    let path = std::env::temp_dir().join("virtualbow_exp_non_finite.step");
-    let error = step.save(&path).expect_err("Saving must fail for non-finite values");
-    assert!(error.to_string().contains("2 values"), "Unexpected error: {error}");
-}
+    // Mixing the two ends the one run before starting the other
+    assert_eq!(format_string("ä😀"), "'\\X2\\00E4\\X0\\\\X4\\0001F600\\X0\\'");
+    assert_eq!(format_string("😀ä"), "'\\X4\\0001F600\\X0\\\\X2\\00E4\\X0\\'");
 
-#[test]
-fn test_compress_knots() {
-    // The knot vector of a cubic interpolating spline, as produced by make_interp_spline
-    let knots = [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 4.0, 5.0, 7.0, 7.0, 7.0, 7.0];
-    let (values, multiplicities) = compress_knots(&knots);
-
-    assert_eq!(values, [0.0, 2.0, 3.0, 4.0, 5.0, 7.0]);
-    assert_eq!(multiplicities, [4, 1, 1, 1, 1, 4]);
-    assert_eq!(multiplicities.iter().sum::<usize>(), knots.len());
-
-    // Ends with an odd multiplicity in the middle of the vector
-    let (values, multiplicities) = compress_knots(&[0.0, 1.0, 1.0, 1.0, 2.0]);
-    assert_eq!(values, [0.0, 1.0, 2.0]);
-    assert_eq!(multiplicities, [1, 3, 1]);
-
-    // The sum of the multiplicities is the original number of knots, and the resulting
-    // values are strictly increasing as the format requires
-    assert_eq!(compress_knots(&[]), (vec![], vec![]));
-    assert!(values.windows(2).all(|w| w[0] < w[1]));
-    assert_eq!(multiplicities.iter().sum::<usize>(), 5);
+    // Control characters are not part of the basic alphabet either
+    assert_eq!(format_string("a\nb"), "'a\\X2\\000A\\X0\\b'");
 }

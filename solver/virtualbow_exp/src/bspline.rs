@@ -27,8 +27,8 @@ impl std::error::Error for SplineError {}
 //
 // The knots include the repeated boundary knots, i.e. the knot vector has
 // coefficients.len() + degree + 1 entries. This matches the (t, c, k) representation
-// used by scipy. Note that the STEP format instead wants distinct knot values
-// with explicit multiplicities.
+// used by scipy. The equivalent form with distinct knot values and explicit
+// multiplicities is produced by compress_knots.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BSpline<const D: usize> {
     degree: usize,
@@ -77,6 +77,26 @@ impl<const D: usize> BSpline<D> {
 
         d[p]
     }
+}
+
+// Splits a knot vector with repeated values into distinct knots and their
+// multiplicities, the equivalent form in which knot vectors are commonly stated.
+// It is the form that the STEP format expects, for example.
+pub fn compress_knots(knots: &[f64]) -> (Vec<f64>, Vec<usize>) {
+    let mut values: Vec<f64> = Vec::new();
+    let mut multiplicities: Vec<usize> = Vec::new();
+
+    for &knot in knots {
+        if values.last() == Some(&knot) {
+            *multiplicities.last_mut().expect("Values and multiplicities have equal length") += 1;
+        }
+        else {
+            values.push(knot);
+            multiplicities.push(1);
+        }
+    }
+
+    (values, multiplicities)
 }
 
 // Interpolates the given points with a B-Spline curve of the given degree, using
@@ -295,5 +315,27 @@ mod tests {
         let spline = make_interp_spline(&args(8), &points(8), 3).unwrap();
         assert_eq!(spline.value(-10.0), spline.value(spline.arg_min()));
         assert_eq!(spline.value(20.0), spline.value(spline.arg_max()));
+    }
+
+    #[test]
+    fn test_compress_knots() {
+        // The knot vector of a cubic interpolating spline, as produced by make_interp_spline
+        let knots = [0.0, 0.0, 0.0, 0.0, 2.0, 3.0, 4.0, 5.0, 7.0, 7.0, 7.0, 7.0];
+        let (values, multiplicities) = compress_knots(&knots);
+
+        assert_eq!(values, [0.0, 2.0, 3.0, 4.0, 5.0, 7.0]);
+        assert_eq!(multiplicities, [4, 1, 1, 1, 1, 4]);
+        assert_eq!(multiplicities.iter().sum::<usize>(), knots.len());
+
+        // Ends with an odd multiplicity in the middle of the vector
+        let (values, multiplicities) = compress_knots(&[0.0, 1.0, 1.0, 1.0, 2.0]);
+        assert_eq!(values, [0.0, 1.0, 2.0]);
+        assert_eq!(multiplicities, [1, 3, 1]);
+
+        // The sum of the multiplicities is the original number of knots, and the resulting
+        // values are strictly increasing as the format requires
+        assert_eq!(compress_knots(&[]), (vec![], vec![]));
+        assert!(values.windows(2).all(|w| w[0] < w[1]));
+        assert_eq!(multiplicities.iter().sum::<usize>(), 5);
     }
 }

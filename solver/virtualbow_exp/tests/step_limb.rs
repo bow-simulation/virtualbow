@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::{BowModel, Height, Layer};
-use virtualbow_exp::mesh::LimbMesh;
+use virtualbow_exp::loft::LimbLoft;
 use virtualbow_exp::step::limb::convert_to_step;
 
 // Deviation of the discretization from the true geometry
@@ -17,11 +17,11 @@ fn example_model() -> BowModel {
     virtualbow_exp::examples::simple_limb()
 }
 
-fn example_mesh() -> LimbMesh {
+fn example_loft() -> LimbLoft {
     let model = example_model();
     let geometry = LimbGeometry::new(&model).expect("The example model is valid");
 
-    LimbMesh::from_geometry(&geometry, TOLERANCE).expect("The example geometry meshes")
+    LimbLoft::from_geometry(&geometry, TOLERANCE)
 }
 
 // One entity instance of the data section, split into its type and its arguments
@@ -116,8 +116,8 @@ fn parse(source: &str) -> HashMap<usize, Instance> {
     result
 }
 
-fn converted(mesh: &LimbMesh) -> (String, HashMap<usize, Instance>) {
-    let step = convert_to_step(mesh, "Limb", "VirtualBow 0.10", "2026-09-05T12:00:00").expect("The limb converts");
+fn converted(loft: &LimbLoft) -> (String, HashMap<usize, Instance>) {
+    let step = convert_to_step(loft, "Limb", "VirtualBow 0.10", "2026-09-05T12:00:00").expect("The limb converts");
 
     let mut output = Vec::new();
     step.write(&mut output).expect("Writing to a vector can't fail");
@@ -129,25 +129,25 @@ fn converted(mesh: &LimbMesh) -> (String, HashMap<usize, Instance>) {
 }
 
 fn example() -> (String, HashMap<usize, Instance>) {
-    converted(&example_mesh())
+    converted(&example_loft())
 }
 
 // The same limb, but with the core layer tapering out to zero height at 0.6
-fn tapered_mesh() -> LimbMesh {
+fn tapered_loft() -> LimbLoft {
     let mut model = example_model();
     model.section.layers[1] = Layer::new("Core", "Maple", Height::new(vec![[0.0, 0.010], [0.6, 0.0]]));
 
     let geometry = LimbGeometry::new(&model).expect("The model is valid");
-    LimbMesh::from_geometry(&geometry, TOLERANCE).expect("The geometry meshes")
+    LimbLoft::from_geometry(&geometry, TOLERANCE)
 }
 
 // A limb with a layer of every kind: spanning, tapering out, tapering in and out, and
 // tapering in
-fn mixed_mesh() -> LimbMesh {
+fn mixed_loft() -> LimbLoft {
     let model = virtualbow_exp::examples::tapered_limb();
     let geometry = LimbGeometry::new(&model).expect("The model is valid");
 
-    LimbMesh::from_geometry(&geometry, TOLERANCE).expect("The geometry meshes")
+    LimbLoft::from_geometry(&geometry, TOLERANCE)
 }
 
 // Edges of the given face, without their orientation
@@ -383,7 +383,7 @@ fn test_knots_are_strictly_increasing() {
 #[test]
 fn test_solids_carry_the_layer_names_and_colours() {
     let (source, entities) = example();
-    let limb = example_mesh();
+    let limb = example_loft();
 
     let solids = of_type(&entities, "MANIFOLD_SOLID_BREP");
     assert_eq!(solids.len(), limb.layers().len());
@@ -411,7 +411,7 @@ fn test_solids_carry_the_layer_names_and_colours() {
 fn test_tapered_layer_is_not_capped() {
     // The tapered layer is closed by its two boundary surfaces meeting in an edge, so
     // it has one face fewer than a layer that spans the whole limb
-    let (source, entities) = converted(&tapered_mesh());
+    let (source, entities) = converted(&tapered_loft());
 
     let core = faces_of(&entities, &source, "Core");
     assert_eq!(core.len(), 5, "The tapered layer should have five faces");
@@ -437,7 +437,7 @@ fn test_every_kind_of_layer_end() {
     // Each way of beginning and ending a layer produces a different shell. A cap is
     // present only where the layer reaches the end of the limb with a positive height,
     // and each taper removes the corresponding edge from the two sides.
-    let (source, entities) = converted(&mixed_mesh());
+    let (source, entities) = converted(&mixed_loft());
 
     // Faces and cross section caps. A face is only split along the limb where the
     // boundary it lies on changes, so the counts stay close to the six faces of an
@@ -466,7 +466,7 @@ fn test_touching_faces_are_identical() {
     // The point of splitting the faces at the spans: wherever two layers touch, the
     // interface must be one pair of faces on the same surface with the same edges,
     // rather than two faces that merely happen to lie in the same place.
-    let (source, entities) = converted(&mixed_mesh());
+    let (source, entities) = converted(&mixed_loft());
     let interfaces = shared_interfaces(&entities, &source, &["Back", "Fade Out", "Lens", "Fade In"]);
 
     // One interface per contiguous stretch over which the same two layers touch: back
@@ -477,7 +477,7 @@ fn test_touching_faces_are_identical() {
 
 #[test]
 fn test_mixed_limb_is_structurally_sound() {
-    let (source, entities) = converted(&mixed_mesh());
+    let (source, entities) = converted(&mixed_loft());
 
     for (id, instance) in &entities {
         for reference in instance.references() {
@@ -502,7 +502,7 @@ fn test_mixed_limb_is_structurally_sound() {
 fn test_bigon_closes_at_both_ends() {
     // The lens shaped layer tapers at both ends, so it is capped nowhere and its two
     // boundary surfaces meet in an edge of zero height at each end
-    let (source, entities) = converted(&mixed_mesh());
+    let (source, entities) = converted(&mixed_loft());
     let lens = faces_of(&entities, &source, "Lens");
 
     assert!(
@@ -520,7 +520,7 @@ fn test_bigon_closes_at_both_ends() {
 fn test_tapered_layer_closes_in_a_shared_edge() {
     // Where the layer tapers out, its two boundary faces must meet in one and the same
     // edge rather than in two coincident ones, otherwise the solid is not closed
-    let (source, entities) = converted(&tapered_mesh());
+    let (source, entities) = converted(&tapered_loft());
 
     let core = faces_of(&entities, &source, "Core");
     let edges_of = |face: usize| -> HashSet<usize> {
@@ -556,7 +556,7 @@ fn test_tapered_layer_closes_in_a_shared_edge() {
 fn test_tapered_layer_still_shares_its_interfaces() {
     // Back touches Core and Core touches Belly where the core separates them, and Back
     // touches Belly directly beyond the taper. All three interfaces must be shared.
-    let (source, entities) = converted(&tapered_mesh());
+    let (source, entities) = converted(&tapered_loft());
     let interfaces = shared_interfaces(&entities, &source, &["Back", "Core", "Belly"]);
 
     assert_eq!(interfaces, 3, "Expected three shared interfaces, found {interfaces}");
@@ -565,7 +565,7 @@ fn test_tapered_layer_still_shares_its_interfaces() {
 #[test]
 fn test_tapered_file_is_structurally_sound() {
     // The same checks as for the untapered limb
-    let (_, entities) = converted(&tapered_mesh());
+    let (_, entities) = converted(&tapered_loft());
 
     for (id, instance) in &entities {
         for reference in instance.references() {
