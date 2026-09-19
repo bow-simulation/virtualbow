@@ -251,7 +251,16 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
     }
 
     let context = step.add_geometric_representation_context(SiUnit::Radian, SiUnit::Steradian, SiUnit::Metre);
-    step.add_shape_definition_representation(name, &solids, context);
+    let contexts = step.add_application_context();
+
+    // Each layer becomes a part of its own, held by an assembly that stands for the whole
+    // limb, so that CAD systems show the layers as separately named components
+    let limb = step.add_assembly(name, contexts, context);
+    for (i, (layer, &solid)) in loft.layers().iter().zip(&solids).enumerate() {
+        let part = step.add_part(&layer.name, contexts, &[solid], context);
+        step.add_next_assembly_usage_occurrence(&(i + 1).to_string(), limb, part);
+    }
+
     step.add_mechanical_design_geometric_presentation_representation(&styled_items, context);
 
     Ok(step)

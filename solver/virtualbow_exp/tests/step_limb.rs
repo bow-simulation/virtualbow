@@ -337,8 +337,12 @@ fn test_adjacent_layers_share_their_interface_surface() {
 fn test_directions_are_normalized() {
     // The prototype emitted raw coordinate differences here
     let (_, entities) = example();
+    let limb = example_loft();
+
+    // Six for the two section planes and the lines within them, plus two for the
+    // coordinate system of the limb and of each of its layers
     let directions = of_type(&entities, "DIRECTION");
-    assert_eq!(directions.len(), 6);
+    assert_eq!(directions.len(), 6 + 2*(limb.layers().len() + 1));
 
     for (id, direction) in directions {
         let ratios: Vec<f64> = direction.values().iter().skip(1)
@@ -405,6 +409,38 @@ fn test_solids_carry_the_layer_names_and_colours() {
 
         assert_eq!(values, layer.colour, "Unexpected colour for layer {}", layer.name);
     }
+}
+
+#[test]
+fn test_layers_become_named_components() {
+    let (_, entities) = example();
+    let limb = example_loft();
+
+    // One product for the limb itself, followed by one for every layer. Identifier and
+    // name both carry it, since importers differ in which of the two they show.
+    let products = of_type(&entities, "PRODUCT");
+    let names: Vec<String> = std::iter::once(String::from("Limb"))
+        .chain(limb.layers().iter().map(|layer| layer.name.clone()))
+        .collect();
+
+    assert_eq!(products.len(), names.len());
+    for ((id, product), name) in products.iter().zip(&names) {
+        assert!(product.arguments.starts_with(&format!("('{name}','{name}',")), "Unexpected product #{id}: {}", product.arguments);
+    }
+
+    // Only the limb's own representation is without geometry, each layer holds one solid
+    assert_eq!(of_type(&entities, "SHAPE_REPRESENTATION").len(), 1);
+    assert_eq!(of_type(&entities, "ADVANCED_BREP_SHAPE_REPRESENTATION").len(), limb.layers().len());
+
+    // Every layer is placed in the limb once, and all of them below the same parent
+    let occurrences = of_type(&entities, "NEXT_ASSEMBLY_USAGE_OCCURRENCE");
+    assert_eq!(occurrences.len(), limb.layers().len());
+
+    let parents: HashSet<usize> = occurrences.iter().map(|(_, o)| o.references()[0]).collect();
+    let children: HashSet<usize> = occurrences.iter().map(|(_, o)| o.references()[1]).collect();
+
+    assert_eq!(parents.len(), 1, "The layers are placed in more than one assembly");
+    assert_eq!(children.len(), limb.layers().len(), "A layer is placed more than once");
 }
 
 #[test]

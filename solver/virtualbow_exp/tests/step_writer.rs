@@ -49,7 +49,8 @@ fn test_header_agrees_with_the_application_protocol() {
     // section describe the same thing and must not drift apart
     let lines = write(|step| {
         let context = step.add_geometric_representation_context(SiUnit::Radian, SiUnit::Steradian, SiUnit::Metre);
-        step.add_shape_definition_representation("Limb", &[], context);
+        let contexts = step.add_application_context();
+        step.add_assembly("Limb", contexts, context);
     });
 
     let schema = lines.iter().find(|l| l.starts_with("FILE_SCHEMA")).expect("File has a schema");
@@ -176,27 +177,61 @@ fn test_representation_context() {
 }
 
 #[test]
-fn test_shape_definition() {
+fn test_assembly_structure() {
+    // One layer solid, wrapped in a part of its own and placed in an assembly
     let lines = data(|step| {
         let shell = step.add_closed_shell(&[]);
         let brep = step.add_manifold_solid_brep("Layer", shell);
         let context = step.add_geometric_representation_context(SiUnit::Radian, SiUnit::Steradian, SiUnit::Metre);
-        step.add_shape_definition_representation("Limb", &[brep], context);
+
+        let contexts = step.add_application_context();
+        let assembly = step.add_assembly("Limb", contexts, context);
+        let part = step.add_part("Layer", contexts, &[brep], context);
+
+        step.add_next_assembly_usage_occurrence("1", assembly, part);
         step.add_mechanical_design_geometric_presentation_representation(&[brep], context);
     });
 
     assert_eq!(&lines[11..], [
+        // The contexts that both products refer to
         "#12=APPLICATION_CONTEXT('core data for automotive mechanical design processes');",
         "#13=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#12);",
         "#14=PRODUCT_DEFINITION_CONTEXT('part definition',#12,'design');",
         "#15=PRODUCT_CONTEXT('',#12,'mechanical');",
-        "#16=PRODUCT('Limb','','PART--DESC',(#15));",
-        "#17=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE(' ','NONE',#16,.NOT_KNOWN.);",
-        "#18=PRODUCT_DEFINITION('','NONE',#17,#14);",
-        "#19=PRODUCT_DEFINITION_SHAPE('NONE','NONE',#18);",
-        "#20=ADVANCED_BREP_SHAPE_REPRESENTATION('Limb',(#2),#11);",
-        "#21=SHAPE_DEFINITION_REPRESENTATION(#19,#20);",
-        "#22=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION(' ',(#2),#11);",
+
+        // The assembly, whose representation holds a coordinate system but no geometry
+        "#16=CARTESIAN_POINT('',(0.,0.,0.));",
+        "#17=DIRECTION('',(0.,0.,1.));",
+        "#18=DIRECTION('',(1.,0.,0.));",
+        "#19=AXIS2_PLACEMENT_3D('',#16,#17,#18);",
+        "#20=SHAPE_REPRESENTATION('Limb',(#19),#11);",
+        "#21=PRODUCT('Limb','Limb','',(#15));",
+        "#22=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE(' ','NONE',#21,.NOT_KNOWN.);",
+        "#23=PRODUCT_DEFINITION('','NONE',#22,#14);",
+        "#24=PRODUCT_DEFINITION_SHAPE('NONE','NONE',#23);",
+        "#25=SHAPE_DEFINITION_REPRESENTATION(#24,#20);",
+
+        // The part, whose representation holds the solid alongside its coordinate system
+        "#26=CARTESIAN_POINT('',(0.,0.,0.));",
+        "#27=DIRECTION('',(0.,0.,1.));",
+        "#28=DIRECTION('',(1.,0.,0.));",
+        "#29=AXIS2_PLACEMENT_3D('',#26,#27,#28);",
+        "#30=ADVANCED_BREP_SHAPE_REPRESENTATION('Layer',(#29,#2),#11);",
+        "#31=PRODUCT('Layer','Layer','',(#15));",
+        "#32=PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE(' ','NONE',#31,.NOT_KNOWN.);",
+        "#33=PRODUCT_DEFINITION('','NONE',#32,#14);",
+        "#34=PRODUCT_DEFINITION_SHAPE('NONE','NONE',#33);",
+        "#35=SHAPE_DEFINITION_REPRESENTATION(#34,#30);",
+
+        // The occurrence of the part within the assembly, which identifies the two
+        // coordinate systems with each other
+        "#36=NEXT_ASSEMBLY_USAGE_OCCURRENCE('1','','',#23,#33,$);",
+        "#37=PRODUCT_DEFINITION_SHAPE('','',#36);",
+        "#38=ITEM_DEFINED_TRANSFORMATION('','',#19,#29);",
+        "#39=(REPRESENTATION_RELATIONSHIP('','',#30,#20)REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#38)SHAPE_REPRESENTATION_RELATIONSHIP());",
+        "#40=CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#39,#37);",
+
+        "#41=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION(' ',(#2),#11);",
     ]);
 }
 

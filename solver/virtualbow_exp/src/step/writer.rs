@@ -29,6 +29,23 @@ impl Display for Entity {
     }
 }
 
+// The contexts that every product in a file refers to, created by Step::add_application_context
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProductContexts {
+    product: Entity,       // PRODUCT_CONTEXT
+    definition: Entity,    // PRODUCT_DEFINITION_CONTEXT
+}
+
+// A part in the product structure, as created by Step::add_part and Step::add_assembly.
+// Placing one part inside another takes more than the two products, which is why the
+// shape representation and the coordinate system it is built on are carried along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    definition: Entity,       // PRODUCT_DEFINITION
+    representation: Entity,   // Shape representation holding the part's geometry
+    placement: Entity,        // Coordinate system that representation is built on
+}
+
 // The three-valued logic type of the STEP format
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Logical {
@@ -282,27 +299,89 @@ impl Step {
         ))
     }
 
-    // Creates the product structure around the given shape representation items
-    pub fn add_shape_definition_representation(&mut self, name: &str, items: &[Entity], context: Entity) -> Entity {
+    // Creates the application context that every product in the file refers to, along
+    // with the protocol definition that identifies the schema they follow
+    pub fn add_application_context(&mut self) -> ProductContexts {
         let schema_context = format_string(SCHEMA.context);
         let application_context = self.add_entity(&format!("APPLICATION_CONTEXT({schema_context})"));
 
         let protocol = format_string(SCHEMA.protocol);
         self.add_entity(&format!("APPLICATION_PROTOCOL_DEFINITION('international standard',{protocol},{},{application_context})", SCHEMA.year));
 
-        let product_definition_context = self.add_entity(&format!("PRODUCT_DEFINITION_CONTEXT('part definition',{application_context},'design')"));
-        let product_context = self.add_entity(&format!("PRODUCT_CONTEXT('',{application_context},'mechanical')"));
+        let definition = self.add_entity(&format!("PRODUCT_DEFINITION_CONTEXT('part definition',{application_context},'design')"));
+        let product = self.add_entity(&format!("PRODUCT_CONTEXT('',{application_context},'mechanical')"));
+
+        ProductContexts { product, definition }
+    }
+
+    // Creates a part holding the given shape representation items, which CAD systems
+    // show as a separately named component
+    pub fn add_part(&mut self, name: &str, contexts: ProductContexts, items: &[Entity], context: Entity) -> Part {
+        let placement = self.add_origin_placement();
+
+        // The coordinate system is a representation item like the geometry itself
+        let mut contents = vec![placement];
+        contents.extend_from_slice(items);
+
+        let items = join(&contents);
+        let quoted = format_string(name);
+        let representation = self.add_entity(&format!("ADVANCED_BREP_SHAPE_REPRESENTATION({quoted},({items}),{context})"));
+
+        self.add_product(name, contexts, representation, placement)
+    }
+
+    // Creates a part without geometry of its own, to hold other parts
+    pub fn add_assembly(&mut self, name: &str, contexts: ProductContexts, context: Entity) -> Part {
+        let placement = self.add_origin_placement();
+
+        let quoted = format_string(name);
+        let representation = self.add_entity(&format!("SHAPE_REPRESENTATION({quoted},({placement}),{context})"));
+
+        self.add_product(name, contexts, representation, placement)
+    }
+
+    // Places the child part inside the parent, with their coordinate systems identified
+    // with each other. The id tells apart the occurrences of a part that an assembly
+    // contains more than once.
+    pub fn add_next_assembly_usage_occurrence(&mut self, id: &str, parent: Part, child: Part) -> Entity {
+        let id = format_string(id);
+        let occurrence = self.add_entity(&format!("NEXT_ASSEMBLY_USAGE_OCCURRENCE({id},'','',{},{},$)", parent.definition, child.definition));
+        let occurrence_shape = self.add_entity(&format!("PRODUCT_DEFINITION_SHAPE('','',{occurrence})"));
+
+        let transformation = self.add_entity(&format!("ITEM_DEFINED_TRANSFORMATION('','',{},{})", parent.placement, child.placement));
+        let relationship = self.add_entity(&format!(
+            "(REPRESENTATION_RELATIONSHIP('','',{},{})REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION({transformation})SHAPE_REPRESENTATION_RELATIONSHIP())",
+            child.representation, parent.representation
+        ));
+
+        self.add_entity(&format!("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION({relationship},{occurrence_shape})"))
+    }
+
+    // Creates the product around a shape representation: the product itself, its single
+    // version and definition, and the link from that definition to the representation.
+    // The name is used as both the identifier and the name of the product, since
+    // importers differ in which of the two they show.
+    fn add_product(&mut self, name: &str, contexts: ProductContexts, representation: Entity, placement: Entity) -> Part {
+        let ProductContexts { product: product_context, definition: definition_context } = contexts;
 
         let name = format_string(name);
-        let product = self.add_entity(&format!("PRODUCT({name},'','PART--DESC',({product_context}))"));
-        let product_definition_formation = self.add_entity(&format!("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE(' ','NONE',{product},.NOT_KNOWN.)"));
-        let product_definition = self.add_entity(&format!("PRODUCT_DEFINITION('','NONE',{product_definition_formation},{product_definition_context})"));
-        let product_definition_shape = self.add_entity(&format!("PRODUCT_DEFINITION_SHAPE('NONE','NONE',{product_definition})"));
+        let product = self.add_entity(&format!("PRODUCT({name},{name},'',({product_context}))"));
+        let formation = self.add_entity(&format!("PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE(' ','NONE',{product},.NOT_KNOWN.)"));
+        let definition = self.add_entity(&format!("PRODUCT_DEFINITION('','NONE',{formation},{definition_context})"));
 
-        let items = join(items);
-        let advanced_brep_shape = self.add_entity(&format!("ADVANCED_BREP_SHAPE_REPRESENTATION({name},({items}),{context})"));
+        let definition_shape = self.add_entity(&format!("PRODUCT_DEFINITION_SHAPE('NONE','NONE',{definition})"));
+        self.add_entity(&format!("SHAPE_DEFINITION_REPRESENTATION({definition_shape},{representation})"));
 
-        self.add_entity(&format!("SHAPE_DEFINITION_REPRESENTATION({product_definition_shape},{advanced_brep_shape})"))
+        Part { definition, representation, placement }
+    }
+
+    // The global coordinate system, which a shape representation is built on
+    fn add_origin_placement(&mut self) -> Entity {
+        let location = self.add_cartesian_point([0.0, 0.0, 0.0]);
+        let axis = self.add_direction([0.0, 0.0, 1.0]);
+        let ref_direction = self.add_direction([1.0, 0.0, 0.0]);
+
+        self.add_axis2_placement_3d(location, axis, ref_direction)
     }
 
     pub fn add_mechanical_design_geometric_presentation_representation(&mut self, items: &[Entity], context: Entity) -> Entity {
