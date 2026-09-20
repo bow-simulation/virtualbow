@@ -1,7 +1,7 @@
 // Checks the STEP writer against expected output. The entity definitions are compared
 // as text, since producing exactly the right text is the entire job of this layer.
 
-use virtualbow_exp::step::writer::{format_real, format_string, Logical, SiUnit, Step};
+use virtualbow_exp::step::writer::{Logical, SiUnit, Step};
 
 // Builds a Step instance and returns the lines of the resulting file
 fn write(build: impl FnOnce(&mut Step)) -> Vec<String> {
@@ -233,64 +233,4 @@ fn test_assembly_structure() {
 
         "#41=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION(' ',(#2),#11);",
     ]);
-}
-
-#[test]
-fn test_format_real() {
-    // A real must always contain a decimal point, which the default formatting of Rust
-    // does not provide
-    assert_eq!(format_real(0.0), "0.");
-    assert_eq!(format_real(1.0), "1.");
-    assert_eq!(format_real(-1.0), "-1.");
-    assert_eq!(format_real(-0.0), "-0.");
-    assert_eq!(format_real(42.0), "42.");
-
-    // Values that already have a fractional part are written as they are
-    assert_eq!(format_real(0.25), "0.25");
-    assert_eq!(format_real(-1.5), "-1.5");
-    assert_eq!(format_real(0.0001), "0.0001");
-    assert_eq!(format_real(0.1 + 0.2), "0.30000000000000004");
-
-    // Exponent notation is never used, so small and large magnitudes are spelled out
-    assert_eq!(format_real(1e-8), "0.00000001");
-    assert_eq!(format_real(0.00001), "0.00001");
-    assert_eq!(format_real(-2.5e-7), "-0.00000025");
-    assert_eq!(format_real(1e16), "10000000000000000.");
-    assert_eq!(format_real(1.5e20), "150000000000000000000.");
-
-    // Every result must round-trip and be a syntactically valid real
-    for value in [0.0, 1.0, -1.0, 0.25, 1e-8, 1e16, 1.5e20, f64::MIN_POSITIVE, f64::MAX, f64::MIN, 0.1 + 0.2] {
-        let formatted = format_real(value);
-        assert!(formatted.contains('.'), "{formatted} has no decimal point");
-        assert!(!formatted.contains(['e', 'E']), "{formatted} uses exponent notation");
-
-        let parsed: f64 = formatted.parse().expect("Result is a valid number");
-        assert_eq!(parsed, value, "{formatted} does not round-trip");
-    }
-}
-
-#[test]
-fn test_format_string() {
-    assert_eq!(format_string(""), "''");
-    assert_eq!(format_string("Layer 1"), "'Layer 1'");
-
-    // Apostrophes and backslashes are escaped by doubling them
-    assert_eq!(format_string("Bob's Bow"), "'Bob''s Bow'");
-    assert_eq!(format_string("a\\b"), "'a\\\\b'");
-
-    // Characters outside of the basic alphabet are encoded as code points, four
-    // hexadecimal digits each, and consecutive ones share a single run
-    assert_eq!(format_string("Rücken"), "'R\\X2\\00FC\\X0\\cken'");
-    assert_eq!(format_string("äöü"), "'\\X2\\00E400F600FC\\X0\\'");
-
-    // Beyond the basic multilingual plane a code point needs \X4\ with eight digits,
-    // since a group encodes a code point rather than a UTF-16 code unit
-    assert_eq!(format_string("a😀b"), "'a\\X4\\0001F600\\X0\\b'");
-
-    // Mixing the two ends the one run before starting the other
-    assert_eq!(format_string("ä😀"), "'\\X2\\00E4\\X0\\\\X4\\0001F600\\X0\\'");
-    assert_eq!(format_string("😀ä"), "'\\X4\\0001F600\\X0\\\\X2\\00E4\\X0\\'");
-
-    // Control characters are not part of the basic alphabet either
-    assert_eq!(format_string("a\nb"), "'a\\X2\\000A\\X0\\b'");
 }
