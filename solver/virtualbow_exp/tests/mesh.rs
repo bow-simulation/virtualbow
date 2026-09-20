@@ -30,6 +30,14 @@ fn tapered() -> (LimbLoft, TriangleMesh) {
     mesh_of(&virtualbow_exp::examples::tapered_limb())
 }
 
+// The same limbs, meshed as one solid without the layers inside
+fn shells() -> [(LimbLoft, TriangleMesh); 2] {
+    [simple(), tapered()].map(|(loft, _)| {
+        let shell = TriangleMesh::shell_from_loft(&loft);
+        (loft, shell)
+    })
+}
+
 // A position as an exact key, so that vertices which two faces placed at the same point
 // can be recognized as coincident. Coinciding positions are computed from the same
 // numbers and are therefore equal bit for bit.
@@ -246,4 +254,65 @@ fn test_tapered_layers_are_not_capped() {
             assert!(!capped, "Layer {} has a cap where it tapers out", layer.name);
         }
     }
+}
+
+#[test]
+fn test_the_shell_is_one_solid_covering_the_whole_limb() {
+    for (loft, shell) in shells() {
+        assert_eq!(shell.groups().len(), 1, "The shell is more than one group");
+        assert_eq!(shell.groups()[0].triangles, 0..shell.triangles().len());
+
+        // It is built from the outermost boundaries alone, so the interfaces between
+        // the layers are not in it
+        let outer: HashSet<Position> = loft.sections().iter()
+            .flat_map(|section| [section.bounds[0], section.bounds[section.bounds.len() - 1]])
+            .flatten()
+            .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
+            .collect();
+
+        for (index, vertex) in shell.vertices().iter().enumerate() {
+            assert!(outer.contains(&position_of(vertex)), "Vertex {index} is not on the outside of the limb");
+        }
+    }
+}
+
+#[test]
+fn test_the_shell_is_manifold_where_the_layered_mesh_is_not() {
+    // Two layers that touch cover their interface from either side, so welding the
+    // vertices leaves those edges with four triangles. The shell has no interfaces in
+    // it and every edge belongs to exactly two, which is what a slicer needs.
+    for ((_, layered), (_, shell)) in [simple(), tapered()].into_iter().zip(shells()) {
+        assert!(worst_edge(&layered) > 2, "The layered mesh has no interface edges after all");
+        assert_eq!(worst_edge(&shell), 2, "The shell has an edge that is not shared by exactly two triangles");
+    }
+}
+
+#[test]
+fn test_the_shell_encloses_what_the_layers_add_up_to() {
+    // The two meshes describe the same solid by different routes, one as a stack of
+    // layers and one as its outside, so they have to agree on its volume
+    for ((loft, layered), (_, shell)) in [simple(), tapered()].into_iter().zip(shells()) {
+        let layers: f64 = layered.groups().iter().map(|group| volume_of(&layered, group)).sum();
+        let outside = volume_of(&shell, &shell.groups()[0]);
+
+        let error = (outside - layers).abs()/layers;
+        assert!(error < 1e-3, "The shell encloses {outside} against {layers} from the layers ({} layers)", loft.layers().len());
+    }
+}
+
+// The largest number of triangles that any edge of the mesh belongs to, with vertices
+// welded onto their position the way a slicer does
+fn worst_edge(mesh: &TriangleMesh) -> usize {
+    let mut edges: HashMap<(Position, Position), usize> = HashMap::new();
+
+    for corners in mesh.triangles() {
+        let [a, b, c] = corners.map(|i| position_of(&mesh.vertices()[i as usize]));
+
+        for (from, to) in [(a, b), (b, c), (c, a)] {
+            let edge = if from <= to { (from, to) } else { (to, from) };
+            *edges.entry(edge).or_default() += 1;
+        }
+    }
+
+    edges.into_values().max().expect("A mesh has at least one edge")
 }

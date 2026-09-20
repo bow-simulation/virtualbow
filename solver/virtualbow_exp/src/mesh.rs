@@ -48,26 +48,10 @@ impl TriangleMesh {
         for (layer_index, layer) in loft.layers().iter().enumerate() {
             let first_triangle = mesh.triangles.len();
 
+            // Caps are left out where the layer tapers to zero height, since its two
+            // boundary faces already meet there
             let sections = &loft.sections()[layer.range.clone()];
-            let back = layer_index;
-            let belly = layer_index + 1;
-
-            // The four faces that run along the limb. The order of the two rows decides
-            // which way the triangles face, and is chosen here so that all of them face
-            // away from the layer.
-            mesh.add_strip(sections, (back, LEFT), (back, RIGHT));
-            mesh.add_strip(sections, (belly, RIGHT), (belly, LEFT));
-            mesh.add_strip(sections, (belly, LEFT), (back, LEFT));
-            mesh.add_strip(sections, (back, RIGHT), (belly, RIGHT));
-
-            // Caps at the ends of the layer, unless it tapers to zero height there, in
-            // which case the four faces above already close it
-            if !layer.tapered_start {
-                mesh.add_cap(&sections[0], back, belly, false);
-            }
-            if !layer.tapered_end {
-                mesh.add_cap(&sections[sections.len() - 1], back, belly, true);
-            }
+            mesh.add_solid(sections, layer_index, layer_index + 1, !layer.tapered_start, !layer.tapered_end);
 
             mesh.groups.push(MeshGroup {
                 name: layer.name.clone(),
@@ -76,6 +60,40 @@ impl TriangleMesh {
                 triangles: first_triangle..mesh.triangles.len(),
             });
         }
+
+        mesh.compute_normals();
+        mesh
+    }
+
+    // Builds the mesh of the limb as one solid, without the layers inside it.
+    //
+    // In the layered mesh every layer is a closed solid of its own, so two layers that
+    // touch cover their shared interface twice, once from either side. A viewer wants
+    // exactly that, because the two sides are coloured differently, but it leaves an
+    // edge on an interface belonging to four triangles, and a tool that asks which side
+    // of the surface is inside has no answer. Here only the outside of the limb is
+    // meshed, so every edge belongs to two triangles and the solid can be filled.
+    //
+    // The outermost boundaries bound the limb whatever the layers do in between, since
+    // a layer that tapers out does not move them, it only meets its neighbour.
+    pub fn shell_from_loft(loft: &LimbLoft) -> Self {
+        let mut mesh = Self {
+            vertices: Vec::new(),
+            triangles: Vec::new(),
+            groups: Vec::new(),
+        };
+
+        mesh.add_solid(loft.sections(), 0, loft.layers().len(), true, true);
+
+        // The limb as a whole is made of several materials and so has neither one name
+        // of its own nor one colour. Formats that carry those are better served by the
+        // layered mesh anyway.
+        mesh.groups.push(MeshGroup {
+            name: String::from("Limb"),
+            material: String::new(),
+            colour: [0.5, 0.5, 0.5],
+            triangles: 0..mesh.triangles.len(),
+        });
 
         mesh.compute_normals();
         mesh
@@ -94,6 +112,26 @@ impl TriangleMesh {
     // Immutable access to the mesh's groups, which partition the triangles by layer
     pub fn groups(&self) -> &[MeshGroup] {
         &self.groups
+    }
+
+    // Adds a closed surface between two boundaries of the loft, over the given sections.
+    //
+    // Four faces run along the limb and a cap closes each end, unless the caller asks
+    // for it to be left open because the two boundaries already meet there.
+    fn add_solid(&mut self, sections: &[LoftSection], back: usize, belly: usize, cap_start: bool, cap_end: bool) {
+        // The order of the two rows decides which way the triangles of a face point, and
+        // is chosen here so that all of them face out of the solid
+        self.add_strip(sections, (back, LEFT), (back, RIGHT));
+        self.add_strip(sections, (belly, RIGHT), (belly, LEFT));
+        self.add_strip(sections, (belly, LEFT), (back, LEFT));
+        self.add_strip(sections, (back, RIGHT), (belly, RIGHT));
+
+        if cap_start {
+            self.add_cap(&sections[0], back, belly, false);
+        }
+        if cap_end {
+            self.add_cap(&sections[sections.len() - 1], back, belly, true);
+        }
     }
 
     // Adds the triangles between two rows of points that run along the limb, with one

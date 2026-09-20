@@ -1,4 +1,4 @@
-// Writes example limbs to STEP and OBJ files, for manual inspection in CAD, FEM or
+// Writes example limbs to STEP, OBJ and STL files, for manual inspection in CAD, FEM or
 // mesh software
 //
 //     cargo run -p virtualbow_exp --example export_limb -- [directory]
@@ -15,6 +15,7 @@ use virtualbow_exp::loft::LimbLoft;
 use virtualbow_exp::mesh::TriangleMesh;
 use virtualbow_exp::obj;
 use virtualbow_exp::step::limb::convert_to_step;
+use virtualbow_exp::stl;
 
 // Deviation of the discretization from the true geometry
 const TOLERANCE: f64 = 1e-5;
@@ -30,6 +31,11 @@ fn export(model: &BowModel, directory: &Path, name: &str) {
     // Triangulated geometry, one object per layer, with the materials in a second file
     let mesh = TriangleMesh::from_loft(&loft);
     obj::save(&mesh, directory.join(format!("{name}.obj"))).unwrap();
+
+    // The same limb as a single watertight solid, since the format carries neither
+    // names nor colours to tell the layers apart with
+    let shell = TriangleMesh::shell_from_loft(&loft);
+    stl::save(&shell, "Limb", directory.join(format!("{name}.stl"))).unwrap();
 }
 
 fn main() {
