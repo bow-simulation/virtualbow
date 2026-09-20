@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use std::fmt::{Display, Formatter};
 
 use crate::bspline::{compress_knots, make_interp_spline, SplineError};
-use crate::loft::{LimbLoft, Point3d, LEFT, RIGHT};
+use crate::loft::{LimbLoft, Vector3, LEFT, RIGHT};
 use crate::step::writer::{Entity, Logical, SiUnit, Step};
 
 // Degree of the curves and surfaces along the length of the limb
@@ -150,7 +150,7 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
     let mut spline_knots: Option<Vec<f64>> = None;
 
     for boundary in 0..n_boundaries {
-        let values: Vec<Point3d> = loft.sections().iter().map(|section| section.bounds[boundary][LEFT]).collect();
+        let values: Vec<Vector3> = loft.sections().iter().map(|section| section.bounds[boundary][LEFT]).collect();
         let spline = make_interp_spline(&args, &values, DEGREE)?;
 
         match &spline_knots {
@@ -495,7 +495,7 @@ fn add_station(step: &mut Step, loft: &LimbLoft, index: usize, horizontals: &Has
 }
 
 // Normalizes the given vector, or returns None if it is too short to be normalized
-fn unit(value: Point3d) -> Option<[f64; 3]> {
+fn unit(value: Vector3) -> Option<[f64; 3]> {
     let norm = value.norm();
     let result = value/norm;
 

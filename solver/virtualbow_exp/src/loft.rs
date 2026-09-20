@@ -5,7 +5,7 @@ use virtualbow::geometry::LimbGeometry;
 use virtualbow::sections::section::LayerGeometry;
 use virtualbow_fem::elements::beam::geometry::{CrossSection, PlanarCurve};
 
-pub type Point3d = SVector<f64, 3>;    // TODO: Define common small vector types somewhere central
+pub type Vector3 = SVector<f64, 3>;    // TODO: Define common small vector types somewhere central
 
 // Indices into the pair of points at a layer boundary
 pub const LEFT: usize = 0;
@@ -24,12 +24,13 @@ pub struct LimbLoft {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoftSection {
     pub eta: f64,                     // Normalized position along the limb, from 0 to 1
-    pub bounds: Vec<[Point3d; 2]>,    // 3D points of the layer boundaries, indexed [boundary][side]
+    pub bounds: Vec<[Vector3; 2]>,    // 3D points of the layer boundaries, indexed [boundary][side]
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoftLayer {
     pub name: String,           // Name of the layer
+    pub material: String,       // Name of the layer's material
     pub colour: [f64; 3],       // Color of the layer's material
     pub range: Range<usize>,    // Range of sections that this layer spans
     pub tapered_start: bool,    // Whether the start tapers to a height of zero
@@ -94,6 +95,7 @@ impl LoftLayer {
 
         Self {
             name: layer.name.clone(),
+            material: layer.material.name.clone(),
             colour: parse_colour(&layer.material.color),
             range: start..end,
             tapered_start: (vals[0] == 0.0),               // Tapered if first control point is zero
