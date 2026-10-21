@@ -1,36 +1,20 @@
-use std::fmt::{Display, Formatter};
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::errors::ExportError;
 use crate::mesh::TriangleMesh;
-
-// Errors that can occur while writing an STL file
-#[derive(Debug)]
-pub enum StlError {
-    SaveFileError(PathBuf, std::io::Error),
-}
-
-impl Display for StlError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::SaveFileError(path, e) => write!(f, "Failed to write STL file {}: {e}", path.display()),
-        }
-    }
-}
-
-impl std::error::Error for StlError {}
 
 // Writes the mesh as an STL file under the given name.
 //
 // The format is a bare list of triangles: no colours, no shared vertices, no units, the
 // mesh being in metres, and one name for the whole file rather than one per part. Groups
-// are therefore lost, which makes TriangleMesh::shell_from_loft the mesh to write here.
+// are therefore lost, which makes TriangleMesh::shell the mesh to write here.
 // Writing the layered mesh gives a file whose layers cannot be told apart and whose
 // interfaces belong to two solids at once, which is what a slicer complains about.
-pub fn save<P: AsRef<Path>>(mesh: &TriangleMesh, name: &str, path: P) -> Result<(), StlError> {
+pub fn save<P: AsRef<Path>>(mesh: &TriangleMesh, name: &str, path: P) -> Result<(), ExportError> {
     let path = path.as_ref();
-    let error = |e: std::io::Error| StlError::SaveFileError(path.to_path_buf(), e);
+    let error = |e: std::io::Error| ExportError::SaveFileError(path.to_path_buf(), e);
 
     let file = File::create(path).map_err(error)?;
     let mut writer = BufWriter::new(file);

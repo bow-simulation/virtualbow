@@ -1,23 +1,9 @@
 use std::fmt::{Display, Formatter};
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-// Errors that can occur while writing a STEP file
-#[derive(Debug)]
-pub enum StepError {
-    SaveFileError(PathBuf, std::io::Error),
-}
-
-impl Display for StepError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::SaveFileError(path, e) => write!(f, "Failed to write STEP file {}: {e}", path.display()),
-        }
-    }
-}
-
-impl std::error::Error for StepError {}
+use crate::errors::ExportError;
 
 // Reference to an entity instance in the data section, written as #<number>
 //
@@ -458,13 +444,13 @@ impl Step {
     }
 
     // Writes the exchange structure to the given file
-    pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<(), StepError> {
+    pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<(), ExportError> {
         let path = path.as_ref();
-        let file = File::create(path).map_err(|e| StepError::SaveFileError(path.to_path_buf(), e))?;
+        let file = File::create(path).map_err(|e| ExportError::SaveFileError(path.to_path_buf(), e))?;
         let mut writer = BufWriter::new(file);
 
-        self.write(&mut writer).map_err(|e| StepError::SaveFileError(path.to_path_buf(), e))?;
-        writer.flush().map_err(|e| StepError::SaveFileError(path.to_path_buf(), e))
+        self.write(&mut writer).map_err(|e| ExportError::SaveFileError(path.to_path_buf(), e))?;
+        writer.flush().map_err(|e| ExportError::SaveFileError(path.to_path_buf(), e))
     }
 }
 

@@ -16,19 +16,19 @@ pub const RIGHT: usize = 1;
 // It contains a list of sections, where the points of the layer boundaries are stored,
 // as well as a list of layers, which define the layer properties and which sections they span.
 #[derive(Debug, Clone, PartialEq)]
-pub struct LimbLoft {
-    sections: Vec<LoftSection>,
-    layers: Vec<LoftLayer>,
+pub struct SampledLimbGeometry {
+    sections: Vec<LimbSection>,
+    layers: Vec<LimbLayer>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct LoftSection {
+pub struct LimbSection {
     pub eta: f64,                     // Normalized position along the limb, from 0 to 1
     pub bounds: Vec<[Vector3; 2]>,    // 3D points of the layer boundaries, indexed [boundary][side]
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct LoftLayer {
+pub struct LimbLayer {
     pub name: String,           // Name of the layer
     pub material: String,       // Name of the layer's material
     pub colour: [f64; 3],       // Color of the layer's material
@@ -37,20 +37,20 @@ pub struct LoftLayer {
     pub tapered_end: bool,      // Whether the end tapers to a height of zero
 }
 
-impl LimbLoft {
-    // Builds the loft from the continuous limb geometry.
+impl SampledLimbGeometry {
+    // Samples the continuous limb geometry.
     //
     // The result includes sections at the control points of width, heights and profile curve.
     // The resolution of additional points in between is controlled by the specified tolerance,
     // which limits the deviation of the resulting polygon from the true geometry. Refinement
-    // stops at LoftSection::MAX_REFINEMENT_DEPTH regardless, so the tolerance is a target and not a
+    // stops at LimbSection::MAX_REFINEMENT_DEPTH regardless, so the tolerance is a target and not a
     // guarantee.
-    pub fn from_geometry(geometry: &LimbGeometry, tolerance: f64) -> Self {
+    pub fn new(geometry: &LimbGeometry, tolerance: f64) -> Self {
         // Sample the sections along the limb's length according to the given tolerance,
         // then place the layers within them
-        let sections = LoftSection::sample(geometry, tolerance);
+        let sections = LimbSection::sample(geometry, tolerance);
         let layers = geometry.section.layers().iter()
-            .map(|layer| LoftLayer::new(layer, &sections))
+            .map(|layer| LimbLayer::new(layer, &sections))
             .collect();
 
         Self {
@@ -59,13 +59,13 @@ impl LimbLoft {
         }
     }
 
-    // Immutable access to the loft's sections
-    pub fn sections(&self) -> &[LoftSection] {
+    // Immutable access to the limb's sections
+    pub fn sections(&self) -> &[LimbSection] {
         &self.sections
     }
 
-    // Immutable access to the loft's layers
-    pub fn layers(&self) -> &[LoftLayer] {
+    // Immutable access to the limb's layers
+    pub fn layers(&self) -> &[LimbLayer] {
         &self.layers
     }
 
@@ -82,9 +82,9 @@ impl LimbLoft {
     }
 }
 
-impl LoftLayer {
+impl LimbLayer {
     // Builds the layer from its geometry, locating it within the given sections
-    fn new(layer: &LayerGeometry, sections: &[LoftSection]) -> Self {
+    fn new(layer: &LayerGeometry, sections: &[LimbSection]) -> Self {
         // Layer's height control points
         let args = layer.height.args();
         let vals = layer.height.vals();
@@ -117,7 +117,7 @@ impl LoftLayer {
     }
 }
 
-impl LoftSection {
+impl LimbSection {
     // Breakpoints closer together than this are treated as one.
     const POSITION_EPSILON: f64 = 1e-12;
 
@@ -125,7 +125,7 @@ impl LoftSection {
     // so that a geometry can't produce an unbounded number of sections.
     const MAX_REFINEMENT_DEPTH: usize = 12;
 
-    // Smallest number of sections that a loft can have. A bspline interpolation along the
+    // Smallest number of sections that a limb can have. A bspline interpolation along the
     // limb needs one control point more than its degree, so this is step::limb::DEGREE + 1.
     const MIN_SECTIONS: usize = 4;
 

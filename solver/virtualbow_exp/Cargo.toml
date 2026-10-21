@@ -14,9 +14,6 @@ workspace = true
 [dependencies]
 virtualbow = { version = "0.10.0", path = "../virtualbow" }
 virtualbow_fem = { version = "0.10.0", path = "../virtualbow_fem" }
+virtualbow_num = { version = "0.10.0", path = "../virtualbow_num" }
 nalgebra.workspace = true
 iter_num_tools.workspace = true
-
-[dev-dependencies]
-serde.workspace = true
-serde_json.workspace = true

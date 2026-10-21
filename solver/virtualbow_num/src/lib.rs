@@ -1,6 +1,7 @@
 pub mod bisection;
 pub mod roots;
 pub mod integration;
+pub mod bspline;
 pub mod spline;
 pub mod tridiagonal;
 pub mod functions;

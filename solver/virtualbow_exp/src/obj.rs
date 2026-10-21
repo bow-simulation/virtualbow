@@ -1,25 +1,9 @@
-use std::fmt::{Display, Formatter};
 use std::fs::File;
 use std::io::{BufWriter, ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::errors::ExportError;
 use crate::mesh::TriangleMesh;
-
-// Errors that can occur while writing a Wavefront OBJ file
-#[derive(Debug)]
-pub enum ObjError {
-    SaveFileError(PathBuf, std::io::Error),
-}
-
-impl Display for ObjError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::SaveFileError(path, e) => write!(f, "Failed to write OBJ file {}: {e}", path.display()),
-        }
-    }
-}
-
-impl std::error::Error for ObjError {}
 
 // Writes the mesh as a pair of Wavefront files: the geometry under the given path and
 // the materials in a library beside it, named the same but ending in mtl.
@@ -27,7 +11,7 @@ impl std::error::Error for ObjError {}
 // The format has no notion of units and the mesh is in metres, so whoever reads the file
 // decides what a coordinate means. Importers that assume millimetres show a limb a
 // thousand times too small.
-pub fn save<P: AsRef<Path>>(mesh: &TriangleMesh, path: P) -> Result<(), ObjError> {
+pub fn save<P: AsRef<Path>>(mesh: &TriangleMesh, path: P) -> Result<(), ExportError> {
     let path = path.as_ref();
     let materials = path.with_extension("mtl");
 
@@ -35,7 +19,7 @@ pub fn save<P: AsRef<Path>>(mesh: &TriangleMesh, path: P) -> Result<(), ObjError
     // each other when they are moved or renamed together
     let Some(reference) = materials.file_name() else {
         let error = std::io::Error::new(ErrorKind::InvalidInput, "The path does not name a file");
-        return Err(ObjError::SaveFileError(path.to_path_buf(), error));
+        return Err(ExportError::SaveFileError(path.to_path_buf(), error));
     };
 
     let reference = reference.to_string_lossy().into_owned();
@@ -163,8 +147,8 @@ fn safe_names<'a>(names: impl Iterator<Item = &'a str>, fallback: &str) -> Vec<S
 }
 
 // Writes a file through a buffer, turning any failure into an error that names the path
-fn save_file(path: &Path, write: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>) -> Result<(), ObjError> {
-    let error = |e: std::io::Error| ObjError::SaveFileError(path.to_path_buf(), e);
+fn save_file(path: &Path, write: impl FnOnce(&mut BufWriter<File>) -> std::io::Result<()>) -> Result<(), ExportError> {
+    let error = |e: std::io::Error| ExportError::SaveFileError(path.to_path_buf(), e);
 
     let file = File::create(path).map_err(error)?;
     let mut writer = BufWriter::new(file);

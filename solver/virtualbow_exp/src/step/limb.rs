@@ -2,20 +2,21 @@ use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::fmt::{Display, Formatter};
 
-use crate::bspline::{compress_knots, make_interp_spline, SplineError};
-use crate::loft::{LimbLoft, Vector3, LEFT, RIGHT};
+use virtualbow_num::bspline::{compress_knots, make_interp_spline, SplineError};
+
+use crate::sampling::{SampledLimbGeometry, Vector3, LEFT, RIGHT};
 use crate::step::writer::{Entity, Logical, SiUnit, Step};
 
 // Degree of the curves and surfaces along the length of the limb
 const DEGREE: usize = 3;
 
 #[derive(Debug)]
-pub enum LimbError {
+pub enum ConversionError {
     DegenerateSection(usize),
     SplineFailed(SplineError),
 }
 
-impl Display for LimbError {
+impl Display for ConversionError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::DegenerateSection(i) => write!(f, "Section {i} has zero width or zero height"),
@@ -24,9 +25,9 @@ impl Display for LimbError {
     }
 }
 
-impl std::error::Error for LimbError {}
+impl std::error::Error for ConversionError {}
 
-impl From<SplineError> for LimbError {
+impl From<SplineError> for ConversionError {
     fn from(e: SplineError) -> Self {
         Self::SplineFailed(e)
     }
@@ -68,25 +69,22 @@ impl LayerFaces {
     }
 }
 
-// Converts the given limb loft to a STEP representation, with one solid per layer.
+// Converts the given sampled limb geometry to a STEP representation, with one solid per layer.
 //
 // The curves and surfaces of the layer boundaries span the whole limb and the solids are
-// cut out of them by their edge loops. Wherever two layers touch, both refer to the very
-// same surface, curves and vertices, so that CAD and FEM software sees one interface
-// rather than two coincident faces. Faces are only split along the limb where something
+// cut out of them by their edge loops. Wherever two layers touch, both refer to the same
+// surface, curves and vertices, so that CAD and FEM software sees one interface rather
+// than two coincident faces. Faces are only split along the limb where something
 // about them actually changes.
 //
 // A layer that tapers out is closed by its two boundary surfaces meeting in an edge of
 // zero height rather than by a cap.
-//
-// The right hand side of the limb is the mirror image of the left hand side with respect
-// to the xy plane, which the layer boundary curves are constructed from.
-pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestamp: &str) -> Result<Step, LimbError> {
-    let n_layers = loft.layers().len();
+pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &str, timestamp: &str) -> Result<Step, ConversionError> {
+    let n_layers = limb.layers().len();
     let n_boundaries = n_layers + 1;
 
     // Sections at which a layer begins or ends, without duplicates
-    let mut indices: Vec<usize> = loft.layers().iter().flat_map(|layer| [layer.range.start, layer.range.end - 1]).collect();
+    let mut indices: Vec<usize> = limb.layers().iter().flat_map(|layer| [layer.range.start, layer.range.end - 1]).collect();
     indices.sort_unstable();
     indices.dedup();
 
@@ -102,14 +100,14 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
     let canonical: Vec<Vec<usize>> = spans.iter().map(|&(from, to)| {
         let mut result = vec![0; n_boundaries];
         for boundary in 1..n_boundaries {
-            result[boundary] = if loft.layers()[boundary - 1].covers(from, to) { boundary } else { result[boundary - 1] };
+            result[boundary] = if limb.layers()[boundary - 1].covers(from, to) { boundary } else { result[boundary - 1] };
         }
 
         result
     }).collect();
 
     // How the faces of each layer are distributed over the spans
-    let layout: Vec<LayerFaces> = (0..n_layers).map(|layer| plan_faces(loft, &spans, &canonical, layer)).collect();
+    let layout: Vec<LayerFaces> = (0..n_layers).map(|layer| plan_faces(limb, &spans, &canonical, layer)).collect();
 
     // The cross section edges that the faces actually need. Creating all of them would
     // leave unreferenced entities wherever consecutive spans were combined.
@@ -137,20 +135,20 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
         let horizontal = needed_horizontal.remove(&index).unwrap_or_default();
         let vertical = needed_vertical.remove(&index).unwrap_or_default();
 
-        stations.insert(index, add_station(&mut step, loft, index, &horizontal, &vertical)?);
+        stations.insert(index, add_station(&mut step, limb, index, &horizontal, &vertical)?);
     }
 
-    // B-Spline control points for the layer boundary curves and surfaces. These span the
-    // whole limb regardless of where the individual layers begin and end.
+    // B-Spline control points for the layer boundary curves and surfaces.
+	// These span the whole limb regardless of where the individual layers begin and end.
 
-    let args: Vec<f64> = (0..loft.sections().len()).map(|i| i as f64).collect();
+    let args: Vec<f64> = (0..limb.sections().len()).map(|i| i as f64).collect();
 
     let mut control_left: Vec<Vec<Entity>> = Vec::with_capacity(n_boundaries);
     let mut control_right: Vec<Vec<Entity>> = Vec::with_capacity(n_boundaries);
     let mut spline_knots: Option<Vec<f64>> = None;
 
     for boundary in 0..n_boundaries {
-        let values: Vec<Vector3> = loft.sections().iter().map(|section| section.bounds[boundary][LEFT]).collect();
+        let values: Vec<Vector3> = limb.sections().iter().map(|section| section.bounds[boundary][LEFT]).collect();
         let spline = make_interp_spline(&args, &values, DEGREE)?;
 
         match &spline_knots {
@@ -191,7 +189,7 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
     let mut solids = Vec::with_capacity(n_layers);
     let mut styled_items = Vec::with_capacity(n_layers);
 
-    for (i, layer) in loft.layers().iter().enumerate() {
+    for (i, layer) in limb.layers().iter().enumerate() {
         let mut faces = Vec::new();
 
         // The back boundary of a layer can be merged with that of a layer above which has
@@ -255,10 +253,10 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
 
     // Each layer becomes a part of its own, held by an assembly that stands for the whole
     // limb, so that CAD systems show the layers as separately named components
-    let limb = step.add_assembly(name, contexts, context);
-    for (i, (layer, &solid)) in loft.layers().iter().zip(&solids).enumerate() {
+    let assembly = step.add_assembly(name, contexts, context);
+    for (i, (layer, &solid)) in limb.layers().iter().zip(&solids).enumerate() {
         let part = step.add_part(&layer.name, contexts, &[solid], context);
-        step.add_next_assembly_usage_occurrence(&(i + 1).to_string(), limb, part);
+        step.add_next_assembly_usage_occurrence(&(i + 1).to_string(), assembly, part);
     }
 
     step.add_mechanical_design_geometric_presentation_representation(&styled_items, context);
@@ -273,16 +271,16 @@ pub fn convert_to_step(loft: &LimbLoft, name: &str, preprocessor: &str, timestam
 // layers that meet at a boundary see the same change and therefore split their faces in
 // the same places. A side face only has to end where one of the two boundaries that it
 // is ruled between changes.
-fn plan_faces(loft: &LimbLoft, spans: &[(usize, usize)], canonical: &[Vec<usize>], layer: usize) -> LayerFaces {
+fn plan_faces(limb: &SampledLimbGeometry, spans: &[(usize, usize)], canonical: &[Vec<usize>], layer: usize) -> LayerFaces {
     let covered: Vec<usize> = (0..spans.len())
-        .filter(|&span| loft.layers()[layer].covers(spans[span].0, spans[span].1))
+        .filter(|&span| limb.layers()[layer].covers(spans[span].0, spans[span].1))
         .collect();
 
     // The layer that lies below the given boundary over the given span, if any
     let neighbour = |span: usize, boundary: usize| -> Option<usize> {
-        (0..loft.layers().len()).find(|&other| {
+        (0..limb.layers().len()).find(|&other| {
             other != layer
-                && loft.layers()[other].covers(spans[span].0, spans[span].1)
+                && limb.layers()[other].covers(spans[span].0, spans[span].1)
                 && canonical[span][other] == boundary
         })
     };
@@ -398,10 +396,10 @@ impl Station {
 }
 
 // Creates the entities of the cross section at the given section index
-fn add_station(step: &mut Step, loft: &LimbLoft, index: usize, horizontals: &HashSet<usize>, verticals: &HashSet<usize>) -> Result<Station, LimbError> {
-    let bounds = &loft.sections()[index].bounds;
+fn add_station(step: &mut Step, limb: &SampledLimbGeometry, index: usize, horizontals: &HashSet<usize>, verticals: &HashSet<usize>) -> Result<Station, ConversionError> {
+    let bounds = &limb.sections()[index].bounds;
     let n_boundaries = bounds.len();
-    let n_layers = loft.layers().len();
+    let n_layers = limb.layers().len();
 
     // Directions of the cross section plane. In contrast to the prototype these are
     // normalized, since consumers of the file expect unit directions.
@@ -409,18 +407,18 @@ fn add_station(step: &mut Step, loft: &LimbLoft, index: usize, horizontals: &Has
     let y = bounds[n_boundaries - 1][LEFT] - bounds[0][LEFT];
     let x = y.cross(&z);
 
-    let unit_x = unit(x).ok_or(LimbError::DegenerateSection(index))?;
-    let unit_y = unit(y).ok_or(LimbError::DegenerateSection(index))?;
-    let unit_z = unit(z).ok_or(LimbError::DegenerateSection(index))?;
+    let unit_x = unit(x).ok_or(ConversionError::DegenerateSection(index))?;
+    let unit_y = unit(y).ok_or(ConversionError::DegenerateSection(index))?;
+    let unit_z = unit(z).ok_or(ConversionError::DegenerateSection(index))?;
 
     // What this station is actually used for. A station is created because some layer
     // begins or ends here, which does not mean that every kind of entity is needed.
-    let capped = loft.layers().iter().any(|layer| {
+    let capped = limb.layers().iter().any(|layer| {
         (layer.range.start == index && !layer.tapered_start) || (layer.range.end - 1 == index && !layer.tapered_end)
     });
 
     let any_horizontal = !horizontals.is_empty();
-    let any_vertical = verticals.iter().any(|&layer| loft.layers()[layer].positive_at(index));
+    let any_vertical = verticals.iter().any(|&layer| limb.layers()[layer].positive_at(index));
 
     // Points and vertices of the layer boundaries. Boundaries that coincide because the
     // layer between them has zero height here share their entities.
@@ -428,7 +426,7 @@ fn add_station(step: &mut Step, loft: &LimbLoft, index: usize, horizontals: &Has
     let mut vertices: Vec<[Entity; 2]> = Vec::with_capacity(n_boundaries);
 
     for boundary in 0..n_boundaries {
-        if boundary > 0 && !loft.layers()[boundary - 1].positive_at(index) {
+        if boundary > 0 && !limb.layers()[boundary - 1].positive_at(index) {
             points.push(points[boundary - 1]);
             vertices.push(vertices[boundary - 1]);
             continue;
@@ -464,7 +462,7 @@ fn add_station(step: &mut Step, loft: &LimbLoft, index: usize, horizontals: &Has
 
         // Coinciding boundaries share the edge, just like they share their vertices
         for other in boundary..n_boundaries {
-            if other > boundary && loft.layers()[other - 1].positive_at(index) {
+            if other > boundary && limb.layers()[other - 1].positive_at(index) {
                 break;
             }
 
@@ -475,7 +473,7 @@ fn add_station(step: &mut Step, loft: &LimbLoft, index: usize, horizontals: &Has
     // Edges running from one layer boundary to the next, for those layers whose side
     // ends here and that have a positive height
     let vertical = (0..n_layers).map(|layer| {
-        (verticals.contains(&layer) && loft.layers()[layer].positive_at(index)).then(|| {
+        (verticals.contains(&layer) && limb.layers()[layer].positive_at(index)).then(|| {
             [LEFT, RIGHT].map(|side| {
                 let line = step.add_line(points[layer][side], vector_y.expect("The vector was created"));
                 step.add_edge_curve(vertices[layer][side], vertices[layer + 1][side], line, Logical::True)

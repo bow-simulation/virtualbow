@@ -4,7 +4,7 @@
 
 use nalgebra::SVector;
 use serde::Deserialize;
-use virtualbow_exp::bspline::make_interp_spline;
+use virtualbow_num::bspline::make_interp_spline;
 
 const REFERENCE: &str = include_str!("reference/spline_reference.json");
 

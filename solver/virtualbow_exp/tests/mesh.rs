@@ -1,4 +1,4 @@
-// Checks the triangle mesh built from a limb loft. The properties tested here are the
+// Checks the triangle mesh built from a sampled limb geometry. The properties tested are the
 // ones an exporter and a renderer rely on: every layer is a closed surface, wound so
 // that it faces outwards, with normals that are smooth within a face and sharp across
 // the edges between them.
@@ -7,34 +7,34 @@ use std::collections::{HashMap, HashSet};
 
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::BowModel;
-use virtualbow_exp::loft::{LimbLoft, LoftSection, LEFT, RIGHT};
+use virtualbow_exp::sampling::{SampledLimbGeometry, LimbSection, LEFT, RIGHT};
 use virtualbow_exp::mesh::{MeshGroup, TriangleMesh, Vertex};
 
 // Deviation of the discretization from the true geometry
 const TOLERANCE: f64 = 1e-5;
 
-fn mesh_of(model: &BowModel) -> (LimbLoft, TriangleMesh) {
+fn mesh_of(model: &BowModel) -> (SampledLimbGeometry, TriangleMesh) {
     let geometry = LimbGeometry::new(model).expect("The example model is valid");
-    let loft = LimbLoft::from_geometry(&geometry, TOLERANCE);
-    let mesh = TriangleMesh::from_loft(&loft);
+    let limb = SampledLimbGeometry::new(&geometry, TOLERANCE);
+    let mesh = TriangleMesh::new(&limb);
 
-    (loft, mesh)
+    (limb, mesh)
 }
 
-fn simple() -> (LimbLoft, TriangleMesh) {
+fn simple() -> (SampledLimbGeometry, TriangleMesh) {
     mesh_of(&virtualbow_exp::examples::simple_limb())
 }
 
 // The same limb, but with layers that begin and end in every possible way
-fn tapered() -> (LimbLoft, TriangleMesh) {
+fn tapered() -> (SampledLimbGeometry, TriangleMesh) {
     mesh_of(&virtualbow_exp::examples::tapered_limb())
 }
 
 // The same limbs, meshed as one solid without the layers inside
-fn shells() -> [(LimbLoft, TriangleMesh); 2] {
-    [simple(), tapered()].map(|(loft, _)| {
-        let shell = TriangleMesh::shell_from_loft(&loft);
-        (loft, shell)
+fn shells() -> [(SampledLimbGeometry, TriangleMesh); 2] {
+    [simple(), tapered()].map(|(limb, _)| {
+        let shell = TriangleMesh::shell(&limb);
+        (limb, shell)
     })
 }
 
@@ -63,11 +63,11 @@ fn triangles_of<'a>(mesh: &'a TriangleMesh, group: &MeshGroup) -> &'a [[u32; 3]]
 
 #[test]
 fn test_groups_match_the_layers() {
-    for (loft, mesh) in [simple(), tapered()] {
-        assert_eq!(mesh.groups().len(), loft.layers().len());
+    for (limb, mesh) in [simple(), tapered()] {
+        assert_eq!(mesh.groups().len(), limb.layers().len());
 
         // The groups carry the layer names and colours, in the original order
-        for (group, layer) in mesh.groups().iter().zip(loft.layers()) {
+        for (group, layer) in mesh.groups().iter().zip(limb.layers()) {
             assert_eq!(group.name, layer.name);
             assert_eq!(group.colour, layer.colour);
         }
@@ -112,8 +112,8 @@ fn test_every_layer_is_a_closed_surface() {
 
 #[test]
 fn test_every_layer_is_wound_outwards() {
-    for (loft, mesh) in [simple(), tapered()] {
-        for (group, layer) in mesh.groups().iter().zip(loft.layers()) {
+    for (limb, mesh) in [simple(), tapered()] {
+        for (group, layer) in mesh.groups().iter().zip(limb.layers()) {
             let volume = volume_of(&mesh, group);
             assert!(volume > 0.0, "Layer {} has volume {volume}, so it is wound inside out", layer.name);
         }
@@ -125,19 +125,19 @@ fn test_volumes_agree_with_a_direct_quadrature() {
     // Summing cross section areas along the limb arrives at the volume by a completely
     // different route than the divergence theorem does. Agreeing to a fraction of a
     // percent rules out a surface that is closed and consistently wound but does not
-    // enclose the solid the loft describes.
-    for (loft, mesh) in [simple(), tapered()] {
-        for (index, (group, layer)) in mesh.groups().iter().zip(loft.layers()).enumerate() {
+    // enclose the solid the limb describes.
+    for (limb, mesh) in [simple(), tapered()] {
+        for (index, (group, layer)) in mesh.groups().iter().zip(limb.layers()).enumerate() {
             // Height times width, and the distance the cross section travels
-            let area = |section: &LoftSection| {
+            let area = |section: &LimbSection| {
                 let bounds = &section.bounds;
                 (bounds[index][LEFT] - bounds[index + 1][LEFT]).norm()*(bounds[index][LEFT].z - bounds[index][RIGHT].z)
             };
-            let centre = |section: &LoftSection| {
+            let centre = |section: &LimbSection| {
                 0.5*(section.bounds[index][LEFT] + section.bounds[index + 1][LEFT])
             };
 
-            let quadrature: f64 = loft.sections()[layer.range.clone()].windows(2)
+            let quadrature: f64 = limb.sections()[layer.range.clone()].windows(2)
                 .map(|pair| 0.5*(area(&pair[0]) + area(&pair[1]))*(centre(&pair[1]) - centre(&pair[0])).norm())
                 .sum();
 
@@ -211,18 +211,18 @@ fn test_edges_between_faces_stay_sharp() {
 }
 
 #[test]
-fn test_vertices_come_from_the_loft() {
-    // The mesh only connects points that the loft already computed, it does not invent
+fn test_vertices_come_from_the_sampling() {
+    // The mesh only connects points that the limb already computed, it does not invent
     // geometry of its own
-    for (loft, mesh) in [simple(), tapered()] {
-        let known: HashSet<Position> = loft.sections().iter()
+    for (limb, mesh) in [simple(), tapered()] {
+        let known: HashSet<Position> = limb.sections().iter()
             .flat_map(|section| &section.bounds)
             .flatten()
             .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
             .collect();
 
         for (index, vertex) in mesh.vertices().iter().enumerate() {
-            assert!(known.contains(&position_of(vertex)), "Vertex {index} is not a point of the loft");
+            assert!(known.contains(&position_of(vertex)), "Vertex {index} is not a point of the limb");
         }
     }
 }
@@ -231,9 +231,9 @@ fn test_vertices_come_from_the_loft() {
 fn test_tapered_layers_are_not_capped() {
     // A layer that tapers out is closed by its own faces meeting in an edge. A cap
     // there would lie in the plane of the end section, so no triangle may.
-    let (loft, mesh) = tapered();
+    let (limb, mesh) = tapered();
 
-    for (group, layer) in mesh.groups().iter().zip(loft.layers()) {
+    for (group, layer) in mesh.groups().iter().zip(limb.layers()) {
         for (tapered, section) in [(layer.tapered_start, layer.range.start), (layer.tapered_end, layer.range.end - 1)] {
             if !tapered {
                 continue;
@@ -241,7 +241,7 @@ fn test_tapered_layers_are_not_capped() {
 
             // At a taper the two boundaries of the layer meet, so its cross section
             // there is a line rather than a rectangle and carries just two points
-            let bounds = &loft.sections()[section].bounds;
+            let bounds = &limb.sections()[section].bounds;
             let ends: HashSet<Position> = [bounds[0], bounds[bounds.len() - 1]].iter()
                 .flatten()
                 .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
@@ -258,13 +258,13 @@ fn test_tapered_layers_are_not_capped() {
 
 #[test]
 fn test_the_shell_is_one_solid_covering_the_whole_limb() {
-    for (loft, shell) in shells() {
+    for (limb, shell) in shells() {
         assert_eq!(shell.groups().len(), 1, "The shell is more than one group");
         assert_eq!(shell.groups()[0].triangles, 0..shell.triangles().len());
 
         // It is built from the outermost boundaries alone, so the interfaces between
         // the layers are not in it
-        let outer: HashSet<Position> = loft.sections().iter()
+        let outer: HashSet<Position> = limb.sections().iter()
             .flat_map(|section| [section.bounds[0], section.bounds[section.bounds.len() - 1]])
             .flatten()
             .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
@@ -291,12 +291,12 @@ fn test_the_shell_is_manifold_where_the_layered_mesh_is_not() {
 fn test_the_shell_encloses_what_the_layers_add_up_to() {
     // The two meshes describe the same solid by different routes, one as a stack of
     // layers and one as its outside, so they have to agree on its volume
-    for ((loft, layered), (_, shell)) in [simple(), tapered()].into_iter().zip(shells()) {
+    for ((limb, layered), (_, shell)) in [simple(), tapered()].into_iter().zip(shells()) {
         let layers: f64 = layered.groups().iter().map(|group| volume_of(&layered, group)).sum();
         let outside = volume_of(&shell, &shell.groups()[0]);
 
         let error = (outside - layers).abs()/layers;
-        assert!(error < 1e-3, "The shell encloses {outside} against {layers} from the layers ({} layers)", loft.layers().len());
+        assert!(error < 1e-3, "The shell encloses {outside} against {layers} from the layers ({} layers)", limb.layers().len());
     }
 }
 

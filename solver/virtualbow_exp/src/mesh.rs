@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::loft::{LimbLoft, LoftSection, Vector3, LEFT, RIGHT};
+use crate::sampling::{SampledLimbGeometry, LimbSection, Vector3, LEFT, RIGHT};
 
 // A vertex of the mesh
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,23 +34,23 @@ pub struct TriangleMesh {
 }
 
 impl TriangleMesh {
-    // Builds the mesh from the limb loft, one group of triangles per layer.
+    // Builds the mesh from the sampled limb geometry, one group of triangles per layer.
     //
-    // The resolution is the one that the loft already has, so a finer mesh comes from
-    // building the loft with a smaller tolerance rather than from anything here.
-    pub fn from_loft(loft: &LimbLoft) -> Self {
+    // The resolution is the one the sampling already has, so a finer mesh comes from
+    // sampling the geometry with a smaller tolerance rather than from anything here.
+    pub fn new(limb: &SampledLimbGeometry) -> Self {
         let mut mesh = Self {
             vertices: Vec::new(),
             triangles: Vec::new(),
             groups: Vec::new(),
         };
 
-        for (layer_index, layer) in loft.layers().iter().enumerate() {
+        for (layer_index, layer) in limb.layers().iter().enumerate() {
             let first_triangle = mesh.triangles.len();
 
             // Caps are left out where the layer tapers to zero height, since its two
             // boundary faces already meet there
-            let sections = &loft.sections()[layer.range.clone()];
+            let sections = &limb.sections()[layer.range.clone()];
             mesh.add_solid(sections, layer_index, layer_index + 1, !layer.tapered_start, !layer.tapered_end);
 
             mesh.groups.push(MeshGroup {
@@ -76,14 +76,14 @@ impl TriangleMesh {
     //
     // The outermost boundaries bound the limb whatever the layers do in between, since
     // a layer that tapers out does not move them, it only meets its neighbour.
-    pub fn shell_from_loft(loft: &LimbLoft) -> Self {
+    pub fn shell(limb: &SampledLimbGeometry) -> Self {
         let mut mesh = Self {
             vertices: Vec::new(),
             triangles: Vec::new(),
             groups: Vec::new(),
         };
 
-        mesh.add_solid(loft.sections(), 0, loft.layers().len(), true, true);
+        mesh.add_solid(limb.sections(), 0, limb.layers().len(), true, true);
 
         // The limb as a whole is made of several materials and so has neither one name
         // of its own nor one colour. Formats that carry those are better served by the
@@ -114,11 +114,11 @@ impl TriangleMesh {
         &self.groups
     }
 
-    // Adds a closed surface between two boundaries of the loft, over the given sections.
+    // Adds a closed surface between two boundaries of the limb, over the given sections.
     //
     // Four faces run along the limb and a cap closes each end, unless the caller asks
     // for it to be left open because the two boundaries already meet there.
-    fn add_solid(&mut self, sections: &[LoftSection], back: usize, belly: usize, cap_start: bool, cap_end: bool) {
+    fn add_solid(&mut self, sections: &[LimbSection], back: usize, belly: usize, cap_start: bool, cap_end: bool) {
         // The order of the two rows decides which way the triangles of a face point, and
         // is chosen here so that all of them face out of the solid
         self.add_strip(sections, (back, LEFT), (back, RIGHT));
@@ -140,7 +140,7 @@ impl TriangleMesh {
     // The triangles are wound so that their normal is the direction along the limb
     // crossed with the direction from the first row to the second. Naming the rows in
     // the right order is therefore how the caller makes a face point outwards.
-    fn add_strip(&mut self, sections: &[LoftSection], row0: (usize, usize), row1: (usize, usize)) {
+    fn add_strip(&mut self, sections: &[LimbSection], row0: (usize, usize), row1: (usize, usize)) {
         let mut indices: Vec<[u32; 2]> = Vec::with_capacity(sections.len());
 
         for section in sections {
@@ -167,7 +167,7 @@ impl TriangleMesh {
 
     // Adds the quad that closes off one end of a layer. The two boundaries swap roles
     // between the two ends, which turns the quad around so that both caps face outwards.
-    fn add_cap(&mut self, section: &LoftSection, back: usize, belly: usize, at_end: bool) {
+    fn add_cap(&mut self, section: &LimbSection, back: usize, belly: usize, at_end: bool) {
         let corners = if at_end {
             [(belly, LEFT), (belly, RIGHT), (back, RIGHT), (back, LEFT)]
         }
@@ -215,7 +215,7 @@ impl TriangleMesh {
             }
         }
 
-        // A vertex of a valid loft always borders a triangle with an area, so the sum
+        // A vertex of a valid sampling always borders a triangle with an area, so the sum
         // cannot vanish. The check is there to keep a degenerate input from turning the
         // normal into a NaN that would spread through everything downstream.
         for vertex in &mut self.vertices {

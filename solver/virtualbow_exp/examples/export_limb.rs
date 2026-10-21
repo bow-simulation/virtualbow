@@ -11,7 +11,7 @@ use std::path::Path;
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::BowModel;
 use virtualbow_exp::examples::{simple_limb, tapered_limb};
-use virtualbow_exp::loft::LimbLoft;
+use virtualbow_exp::sampling::SampledLimbGeometry;
 use virtualbow_exp::mesh::TriangleMesh;
 use virtualbow_exp::obj;
 use virtualbow_exp::step::limb::convert_to_step;
@@ -22,19 +22,19 @@ const TOLERANCE: f64 = 1e-5;
 
 fn export(model: &BowModel, directory: &Path, name: &str) {
     let geometry = LimbGeometry::new(model).unwrap();
-    let loft = LimbLoft::from_geometry(&geometry, TOLERANCE);
+    let limb = SampledLimbGeometry::new(&geometry, TOLERANCE);
 
     // Exact geometry, one solid per layer
-    let step = convert_to_step(&loft, "Limb", "VirtualBow", "2026-09-08T12:00:00").unwrap();
+    let step = convert_to_step(&limb, "Limb", "VirtualBow", "2026-09-08T12:00:00").unwrap();
     step.save(directory.join(format!("{name}.step"))).unwrap();
 
     // Triangulated geometry, one object per layer, with the materials in a second file
-    let mesh = TriangleMesh::from_loft(&loft);
+    let mesh = TriangleMesh::new(&limb);
     obj::save(&mesh, directory.join(format!("{name}.obj"))).unwrap();
 
     // The same limb as a single watertight solid, since the format carries neither
     // names nor colours to tell the layers apart with
-    let shell = TriangleMesh::shell_from_loft(&loft);
+    let shell = TriangleMesh::shell(&limb);
     stl::save(&shell, "Limb", directory.join(format!("{name}.stl"))).unwrap();
 }
 

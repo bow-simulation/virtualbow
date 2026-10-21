@@ -6,7 +6,7 @@ use std::path::Path;
 
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::BowModel;
-use virtualbow_exp::loft::LimbLoft;
+use virtualbow_exp::sampling::SampledLimbGeometry;
 use virtualbow_exp::mesh::TriangleMesh;
 use virtualbow_exp::stl::{save, write_stl};
 
@@ -15,7 +15,7 @@ const TOLERANCE: f64 = 1e-5;
 
 fn shell_of(model: &BowModel) -> TriangleMesh {
     let geometry = LimbGeometry::new(model).expect("The example model is valid");
-    TriangleMesh::shell_from_loft(&LimbLoft::from_geometry(&geometry, TOLERANCE))
+    TriangleMesh::shell(&SampledLimbGeometry::new(&geometry, TOLERANCE))
 }
 
 fn simple() -> TriangleMesh {

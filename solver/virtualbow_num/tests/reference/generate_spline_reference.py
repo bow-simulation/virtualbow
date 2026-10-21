@@ -1,15 +1,5 @@
 # Generates reference data for the interpolating B-Spline implementation by
-# evaluating scipy's make_interp_spline, which is the function that the Python
-# prototype of the STEP export used.
-#
-# Usage (requires numpy and scipy):
-#
-#     python generate_spline_reference.py
-#
-# The result is written to spline_reference.json next to this script and is
-# consumed by tests/interp_spline.rs. Regenerate it only when a test case is
-# added or changed, since the point of the file is to pin down the expected
-# output independently of the Rust implementation.
+# evaluating scipy's make_interp_spline.
 
 import json
 from pathlib import Path
