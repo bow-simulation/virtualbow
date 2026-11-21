@@ -3,9 +3,8 @@ use std::fmt::{Display, Formatter};
 
 use virtualbow_num::bspline::{compress_knots, make_interp_spline, SplineError};
 
-use crate::sampling::{SampledLimbGeometry, Vector3, LEFT, RIGHT};
+use crate::sampling::{EdgeKind, SampledLimbGeometry, Surface, Vector3, Vertex, LEFT, RIGHT};
 use crate::step::writer::{Entity, Logical, SiUnit, Step};
-use crate::topology::{EdgeKind, LimbTopology, Surface, Vertex};
 
 // Degree of the curves and surfaces along the length of the limb
 const DEGREE: usize = 3;
@@ -48,7 +47,6 @@ struct Frame {
 // and surfaces of the layer boundaries span the whole limb, and the faces are cut out of
 // them by their edge loops.
 pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &str, timestamp: &str) -> Result<Step, ConversionError> {
-    let topology = LimbTopology::new(limb);
     let n_boundaries = limb.layers().len() + 1;
 
     let mut step = Step::new(name, preprocessor, timestamp);
@@ -63,8 +61,7 @@ pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &st
     let mut spline_knots: Option<Vec<f64>> = None;
 
     for boundary in 0..n_boundaries {
-        let values: Vec<Vector3> = limb.sections().iter().map(|section| section.bounds[boundary][LEFT]).collect();
-        let spline = make_interp_spline(&args, &values, DEGREE)?;
+        let spline = make_interp_spline(&args, &limb.rail(boundary, LEFT), DEGREE)?;
 
         match &spline_knots {
             None => spline_knots = Some(spline.knots().to_vec()),
@@ -88,23 +85,22 @@ pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &st
     ]).collect();
 
     // Vertices, and the points they are at
-    let mut points = Vec::with_capacity(topology.vertices().len());
-    let mut vertices = Vec::with_capacity(topology.vertices().len());
+    let mut points = Vec::with_capacity(limb.vertices().len());
+    let mut vertices = Vec::with_capacity(limb.vertices().len());
 
-    for vertex in topology.vertices() {
-        let position = limb.sections()[vertex.section].bounds[vertex.boundary][vertex.side];
-        let point = step.add_cartesian_point(position.into());
+    for vertex in 0..limb.vertices().len() {
+        let point = step.add_cartesian_point(limb.point(vertex).into());
 
         points.push(point);
         vertices.push(step.add_vertex_point(point));
     }
 
-    let frames = add_frames(&mut step, limb, &topology)?;
+    let frames = add_frames(&mut step, limb)?;
 
     // Edges, on the curve of a layer boundary or on a straight line across a cross section
-    let mut edges = Vec::with_capacity(topology.edges().len());
-    for edge in topology.edges() {
-        let section = topology.vertices()[edge.start].section;
+    let mut edges = Vec::with_capacity(limb.edges().len());
+    for edge in limb.edges() {
+        let section = limb.vertices()[edge.start].section;
 
         let curve = match edge.kind {
             EdgeKind::Rail { boundary, side } => curves[boundary][side],
@@ -126,14 +122,14 @@ pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &st
     // sides that the topology expects the faces to be oriented against.
     let control = [&control_left, &control_right];
 
-    let mut surfaces = Vec::with_capacity(topology.surfaces().len());
-    for surface in topology.surfaces() {
+    let mut surfaces = Vec::with_capacity(limb.surfaces().len());
+    for surface in limb.surfaces() {
         surfaces.push(match *surface {
             Surface::Boundary(boundary) => add_surface(&mut step, &control_left[boundary], &control_right[boundary], &multiplicities, &knots),
             Surface::Side { back, belly, side } => add_surface(&mut step, &control[side][back], &control[side][belly], &multiplicities, &knots),
             Surface::Section(section) => {
                 let frame = &frames[&section];
-                let origin = topology.vertices().iter().position(|&v| v == Vertex { section, boundary: 0, side: RIGHT })
+                let origin = limb.vertices().iter().position(|&v| v == Vertex { section, boundary: 0, side: RIGHT })
                     .expect("The back boundary has a vertex wherever a layer is capped");
 
                 let direction_x = step.add_direction(frame.unit_x);
@@ -145,8 +141,8 @@ pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &st
     }
 
     // Faces, bounded by their loops of oriented edges
-    let mut faces = Vec::with_capacity(topology.faces().len());
-    for face in topology.faces() {
+    let mut faces = Vec::with_capacity(limb.faces().len());
+    for face in limb.faces() {
         let loop_edges: Vec<(Entity, Logical)> = face.edges.iter()
             .map(|oriented| (edges[oriented.edge], Logical::from(oriented.forward)))
             .collect();
@@ -155,13 +151,11 @@ pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &st
     }
 
     // One solid per layer
-    let mut solids = Vec::with_capacity(topology.solids().len());
-    let mut styled_items = Vec::with_capacity(topology.solids().len());
+    let mut solids = Vec::with_capacity(limb.layers().len());
+    let mut styled_items = Vec::with_capacity(limb.layers().len());
 
-    for solid in topology.solids() {
-        let layer = &limb.layers()[solid.layer];
-
-        let shell_faces: Vec<Entity> = solid.faces.iter().map(|&face| faces[face]).collect();
+    for layer in limb.layers() {
+        let shell_faces: Vec<Entity> = layer.faces.iter().map(|&face| faces[face]).collect();
         let shell = step.add_closed_shell(&shell_faces);
         let brep = step.add_manifold_solid_brep(&layer.name, shell);
 
@@ -187,15 +181,15 @@ pub fn convert_to_step(limb: &SampledLimbGeometry, name: &str, preprocessor: &st
 
 // Creates the directions of every cross section that has straight edges or a plane, and
 // only those that are actually used there
-fn add_frames(step: &mut Step, limb: &SampledLimbGeometry, topology: &LimbTopology) -> Result<HashMap<usize, Frame>, ConversionError> {
+fn add_frames(step: &mut Step, limb: &SampledLimbGeometry) -> Result<HashMap<usize, Frame>, ConversionError> {
     // The sections are visited in order, so that the output does not depend on the order of
     // iteration over a hash set
     let mut widths = BTreeSet::new();
     let mut heights = BTreeSet::new();
     let mut planes = BTreeSet::new();
 
-    for edge in topology.edges() {
-        let section = topology.vertices()[edge.start].section;
+    for edge in limb.edges() {
+        let section = limb.vertices()[edge.start].section;
         match edge.kind {
             EdgeKind::Width => { widths.insert(section); }
             EdgeKind::Height => { heights.insert(section); }
@@ -203,7 +197,7 @@ fn add_frames(step: &mut Step, limb: &SampledLimbGeometry, topology: &LimbTopolo
         }
     }
 
-    for surface in topology.surfaces() {
+    for surface in limb.surfaces() {
         if let Surface::Section(section) = *surface {
             planes.insert(section);
         }

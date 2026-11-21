@@ -233,15 +233,15 @@ fn test_tapered_layers_are_not_capped() {
     // there would lie in the plane of the end section, so no triangle may.
     let (limb, mesh) = tapered();
 
-    for (group, layer) in mesh.groups().iter().zip(limb.layers()) {
-        for (tapered, section) in [(layer.tapered_start, layer.range.start), (layer.tapered_end, layer.range.end - 1)] {
-            if !tapered {
-                continue;
-            }
-
+    for (index, (group, layer)) in mesh.groups().iter().zip(limb.layers()).enumerate() {
+        for section in [layer.range.start, layer.range.end - 1] {
             // At a taper the two boundaries of the layer meet, so its cross section
             // there is a line rather than a rectangle and carries just two points
             let bounds = &limb.sections()[section].bounds;
+            if bounds[index] != bounds[index + 1] {
+                continue;
+            }
+
             let ends: HashSet<Position> = [bounds[0], bounds[bounds.len() - 1]].iter()
                 .flatten()
                 .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
@@ -262,16 +262,27 @@ fn test_the_shell_is_one_solid_covering_the_whole_limb() {
         assert_eq!(shell.groups().len(), 1, "The shell is more than one group");
         assert_eq!(shell.groups()[0].triangles, 0..shell.triangles().len());
 
-        // It is built from the outermost boundaries alone, so the interfaces between
-        // the layers are not in it
+        // The interfaces between the layers are not in it. Of the triangles that reach
+        // across the width of the limb, which are the ones that could lie on one, each is
+        // either on the outermost boundaries or on a cap, within a single cross section.
         let outer: HashSet<Position> = limb.sections().iter()
             .flat_map(|section| [section.bounds[0], section.bounds[section.bounds.len() - 1]])
             .flatten()
             .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
             .collect();
 
-        for (index, vertex) in shell.vertices().iter().enumerate() {
-            assert!(outer.contains(&position_of(vertex)), "Vertex {index} is not on the outside of the limb");
+        let section_of: HashMap<Position, usize> = limb.sections().iter().enumerate()
+            .flat_map(|(index, section)| section.bounds.iter().flatten().map(move |point| ([point.x.to_bits(), point.y.to_bits(), point.z.to_bits()], index)))
+            .collect();
+
+        for (index, corners) in shell.triangles().iter().enumerate() {
+            let corners = corners.map(|i| &shell.vertices()[i as usize]);
+
+            let across = corners.iter().any(|vertex| vertex.position.z > 0.0) && corners.iter().any(|vertex| vertex.position.z < 0.0);
+            let outside = corners.iter().all(|vertex| outer.contains(&position_of(vertex)));
+            let cap = corners.iter().all(|vertex| section_of[&position_of(vertex)] == section_of[&position_of(corners[0])]);
+
+            assert!(!across || outside || cap, "Triangle {index} lies inside the limb");
         }
     }
 }

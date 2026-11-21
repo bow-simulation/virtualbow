@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ops::Range;
 
 use nalgebra::{vector, SVector};
@@ -5,20 +6,45 @@ use virtualbow::geometry::LimbGeometry;
 use virtualbow::sections::section::LayerGeometry;
 use virtualbow_fem::elements::beam::geometry::{CrossSection, PlanarCurve};
 
+mod topology;
+
+pub use topology::{Edge, EdgeKind, Face, OrientedEdge, Surface, Vertex};
+use topology::Topology;
+
 pub type Vector3 = SVector<f64, 3>;    // TODO: Define common small vector types somewhere central
 
 // Indices into the pair of points at a layer boundary
 pub const LEFT: usize = 0;
 pub const RIGHT: usize = 1;
 
-// Common discrete representation of the limb geometry as an intermediate format for other export/graphics formats
+// Common discrete representation of the limb geometry, as the source for the export formats
+// and for drawing the limb in a user interface.
 //
-// It contains a list of sections, where the points of the layer boundaries are stored,
-// as well as a list of layers, which define the layer properties and which sections they span.
+// The limb is sampled at a series of cross sections, each with the points at which the layer
+// boundaries meet the two sides of the limb. On these points sits the topology of the layers
+// as a boundary representation: the vertices, edges and faces that enclose every layer, and
+// how they connect.
+//
+// Wherever two layers touch, they share the surface, the edges and the vertices of their
+// interface rather than each having their own, so that the interface exists only once.
+// Faces are split along the limb only where something about them changes, which is where a
+// layer begins or ends, or where a different layer comes to lie on the other side of a
+// boundary. Every face is bounded by a loop of edges that runs counterclockwise as seen from
+// outside its layer, so that the faces of a layer traverse each of its edges once in each
+// direction.
+//
+// The topology refers to the points by section, boundary and side rather than repeating
+// them, and the methods below give the points of a vertex, an edge or a face. The actual
+// curves and surfaces through those points are left to the format that the limb is
+// exported to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SampledLimbGeometry {
     sections: Vec<LimbSection>,
     layers: Vec<LimbLayer>,
+    vertices: Vec<Vertex>,
+    edges: Vec<Edge>,
+    surfaces: Vec<Surface>,
+    faces: Vec<Face>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,8 +59,16 @@ pub struct LimbLayer {
     pub material: String,       // Name of the layer's material
     pub colour: [f64; 3],       // Color of the layer's material
     pub range: Range<usize>,    // Range of sections that this layer spans
-    pub tapered_start: bool,    // Whether the start tapers to a height of zero
-    pub tapered_end: bool,      // Whether the end tapers to a height of zero
+    pub faces: Vec<usize>,      // Indices of the faces that enclose the layer as a closed shell
+}
+
+// Where a layer begins and ends among the sections, and whether it tapers out there. This
+// is what building the topology needs to know about a layer. Afterwards the tapering shows
+// in whether the layer has a cap at an end.
+struct LayerExtent {
+    range: Range<usize>,    // Range of sections that the layer spans
+    tapered_start: bool,    // Whether the start tapers to a height of zero
+    tapered_end: bool,      // Whether the end tapers to a height of zero
 }
 
 impl SampledLimbGeometry {
@@ -47,15 +81,31 @@ impl SampledLimbGeometry {
     // guarantee.
     pub fn new(geometry: &LimbGeometry, tolerance: f64) -> Self {
         // Sample the sections along the limb's length according to the given tolerance,
-        // then place the layers within them
+        // then locate the layers within them and enclose each of them by its faces
         let sections = LimbSection::sample(geometry, tolerance);
-        let layers = geometry.section.layers().iter()
-            .map(|layer| LimbLayer::new(layer, &sections))
+        let extents: Vec<LayerExtent> = geometry.section.layers().iter()
+            .map(|layer| LayerExtent::new(layer, &sections))
+            .collect();
+
+        let topology = Topology::new(&extents);
+
+        let layers = geometry.section.layers().iter().zip(extents).zip(topology.shells)
+            .map(|((layer, extent), faces)| LimbLayer {
+                name: layer.name.clone(),
+                material: layer.material.name.clone(),
+                colour: parse_colour(&layer.material.color),
+                range: extent.range,
+                faces,
+            })
             .collect();
 
         Self {
             sections,
-            layers
+            layers,
+            vertices: topology.vertices,
+            edges: topology.edges,
+            surfaces: topology.surfaces,
+            faces: topology.faces,
         }
     }
 
@@ -64,9 +114,131 @@ impl SampledLimbGeometry {
         &self.sections
     }
 
-    // Immutable access to the limb's layers
+    // Immutable access to the limb's layers, which refer to their faces by index
     pub fn layers(&self) -> &[LimbLayer] {
         &self.layers
+    }
+
+    // Immutable access to the vertices, which the edges refer to by index
+    pub fn vertices(&self) -> &[Vertex] {
+        &self.vertices
+    }
+
+    // Immutable access to the edges, which the faces refer to by index
+    pub fn edges(&self) -> &[Edge] {
+        &self.edges
+    }
+
+    // Immutable access to the surfaces, which the faces refer to by index
+    pub fn surfaces(&self) -> &[Surface] {
+        &self.surfaces
+    }
+
+    // Immutable access to the faces, which the layers refer to by index
+    pub fn faces(&self) -> &[Face] {
+        &self.faces
+    }
+
+    // The faces on the outside of the limb, in the order of their layers.
+    //
+    // Where two layers touch, each has a face on their interface, on the same surface and
+    // bounded by the same edges. The faces without such a twin are the ones that make up
+    // the outside, and together they enclose the limb as one solid.
+    pub fn exterior_faces(&self) -> Vec<usize> {
+        let key = |face: &Face| {
+            let mut edges: Vec<usize> = face.edges.iter().map(|oriented| oriented.edge).collect();
+            edges.sort_unstable();
+
+            (face.surface, edges)
+        };
+
+        let mut count: HashMap<(usize, Vec<usize>), usize> = HashMap::new();
+        for face in &self.faces {
+            *count.entry(key(face)).or_default() += 1;
+        }
+
+        (0..self.faces.len()).filter(|&face| count[&key(&self.faces[face])] == 1).collect()
+    }
+
+    // The point at which the vertex with the given index lies
+    pub fn point(&self, vertex: usize) -> Vector3 {
+        let vertex = self.vertices[vertex];
+        self.sections[vertex.section].bounds[vertex.boundary][vertex.side]
+    }
+
+    // The points of a layer boundary on one side of the limb, one for each section. Every
+    // rail edge runs along a piece of one of these.
+    pub fn rail(&self, boundary: usize, side: usize) -> Vec<Vector3> {
+        self.sections.iter().map(|section| section.bounds[boundary][side]).collect()
+    }
+
+    // The points of the edge with the given index, from its start to its end: one for each
+    // section along a rail, and just the two ends for a straight edge across a section. The
+    // ends are those of the vertices, so that every face meeting at a vertex places it at
+    // the very same point.
+    pub fn edge_points(&self, edge: usize) -> Vec<Vector3> {
+        let edge = self.edges[edge];
+        let mut points = vec![self.point(edge.start)];
+
+        if let EdgeKind::Rail { boundary, side } = edge.kind {
+            let (from, to) = (self.vertices[edge.start].section, self.vertices[edge.end].section);
+            points.extend(self.sections[from + 1..to].iter().map(|section| section.bounds[boundary][side]));
+        }
+
+        points.push(self.point(edge.end));
+        points
+    }
+
+    // The face with the given index as a strip of point pairs. Its loop runs along the first
+    // points of the pairs and returns along the second ones, so each quad between two
+    // consecutive pairs goes round the same way as the loop, counterclockwise as seen from
+    // outside.
+    //
+    // A face along the limb lies between two rails, which its loop runs along toward the tip
+    // and back again, and the pairs match up their points section by section. A cap is a
+    // flat quad and makes a strip of two pairs.
+    pub fn strip(&self, face: usize) -> Vec<[Vector3; 2]> {
+        let face = &self.faces[face];
+
+        match self.surfaces[face.surface] {
+            Surface::Boundary(_) | Surface::Side { .. } => {
+                let [forward, backward] = [true, false].map(|direction| {
+                    // The rail edges that the loop runs along in this direction, from the root
+                    // to the tip
+                    let mut edges: Vec<usize> = face.edges.iter()
+                        .filter(|oriented| oriented.forward == direction)
+                        .filter(|oriented| matches!(self.edges[oriented.edge].kind, EdgeKind::Rail { .. }))
+                        .map(|oriented| oriented.edge)
+                        .collect();
+
+                    if !direction {
+                        edges.reverse();
+                    }
+
+                    let mut row = Vec::new();
+                    for edge in edges {
+                        // Consecutive edges of a rail meet in a vertex, which the row needs only once
+                        let skip = usize::from(!row.is_empty());
+                        row.extend(self.edge_points(edge).into_iter().skip(skip));
+                    }
+
+                    row
+                });
+
+                assert_eq!(forward.len(), backward.len(), "The two rails of a face span the same sections");
+                forward.into_iter().zip(backward).map(|(a, b)| [a, b]).collect()
+            }
+
+            Surface::Section(_) => {
+                let corners: Vec<Vector3> = face.edges.iter().map(|oriented| {
+                    let edge = self.edges[oriented.edge];
+                    self.point(if oriented.forward { edge.start } else { edge.end })
+                }).collect();
+
+                let [a, b, c, d] = <[Vector3; 4]>::try_from(corners).expect("A cap is bounded by four edges");
+                vec![[a, d], [b, c]]
+            }
+        }
     }
 
     // Index of the outermost layer covering the given section, seen from the back of the limb.
@@ -82,8 +254,8 @@ impl SampledLimbGeometry {
     }
 }
 
-impl LimbLayer {
-    // Builds the layer from its geometry, locating it within the given sections
+impl LayerExtent {
+    // Locates the layer with the given geometry within the given sections
     fn new(layer: &LayerGeometry, sections: &[LimbSection]) -> Self {
         // Layer's height control points
         let args = layer.height.args();
@@ -94,9 +266,6 @@ impl LimbLayer {
         let end = sections.partition_point(|section| section.eta <= args[args.len() - 1]);
 
         Self {
-            name: layer.name.clone(),
-            material: layer.material.name.clone(),
-            colour: parse_colour(&layer.material.color),
             range: start..end,
             tapered_start: (vals[0] == 0.0),               // Tapered if first control point is zero
             tapered_end: (vals[vals.len() - 1] == 0.0),    // Tapered if last control point is zero
@@ -104,13 +273,13 @@ impl LimbLayer {
     }
 
     // Whether the layer inclusively spans the sections from `from` to `to`, counting zero height at taper
-    pub fn covers(&self, from: usize, to: usize) -> bool {
+    fn covers(&self, from: usize, to: usize) -> bool {
         self.range.start <= from && to < self.range.end
     }
 
     // Whether the layer has a positive height at the given section, which is not the
     // case outside of its range and at an end of the range if it tapers out.
-    pub fn positive_at(&self, section: usize) -> bool {
+    fn positive_at(&self, section: usize) -> bool {
         self.range.contains(&section)
             && !(section == self.range.start && self.tapered_start)
             && !(section == self.range.end - 1 && self.tapered_end)

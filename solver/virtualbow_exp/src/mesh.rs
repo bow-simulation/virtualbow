@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use std::ops::Range;
 
-use crate::sampling::{SampledLimbGeometry, LimbSection, Vector3, LEFT, RIGHT};
+use crate::sampling::{SampledLimbGeometry, Surface, Vector3};
 
 // A vertex of the mesh
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,16 +22,48 @@ pub struct MeshGroup {
 // Triangulated limb geometry, as the common source for the mesh based export formats
 // and for drawing the limb in a user interface.
 //
-// Every layer becomes one closed group of triangles, wound so that their normals point
-// out of the solid. The layers are meshed one by one and two touching layers therefore
-// have their own vertices along the interface. This is unlike the STEP export, where
-// both layers refer to one shared face, and it is the right thing here: the two sides
-// of an interface belong to differently coloured groups and are shaded separately.
+// The triangles are those of the faces of the limb's topology, so the mesh has the same
+// faces as the STEP export, pointing the same way. Every layer becomes one closed group
+// of triangles, wound so that their normals point out of the solid. Two touching layers
+// have their own vertices along the interface, unlike in the STEP export, where both
+// refer to the same surface and edges. That is the right thing here: the two sides of an
+// interface belong to differently coloured groups and are shaded separately.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TriangleMesh {
     vertices: Vec<Vertex>,
     triangles: Vec<[u32; 3]>,
     groups: Vec<MeshGroup>,
+}
+
+// The way a face looks: toward the back or the belly of the limb, to its left or right,
+// or along it toward the root or the tip.
+//
+// Faces that look the same way continue each other smoothly where they meet, like the
+// back of a layer before and after the layer above it ends, and share their vertices
+// there. Faces that look different ways meet at an edge, which keeps a vertex on either
+// side so that the shading does not round it off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Facing {
+    Back,
+    Belly,
+    Left,
+    Right,
+    Root,
+    Tip,
+}
+
+impl Facing {
+    // A face points either to the positive side of its surface or away from it
+    fn of(surface: Surface, positive: bool) -> Self {
+        match (surface, positive) {
+            (Surface::Boundary(_), false) => Self::Back,
+            (Surface::Boundary(_), true) => Self::Belly,
+            (Surface::Side { .. }, true) => Self::Left,
+            (Surface::Side { .. }, false) => Self::Right,
+            (Surface::Section(_), true) => Self::Root,
+            (Surface::Section(_), false) => Self::Tip,
+        }
+    }
 }
 
 impl TriangleMesh {
@@ -45,13 +78,10 @@ impl TriangleMesh {
             groups: Vec::new(),
         };
 
-        for (layer_index, layer) in limb.layers().iter().enumerate() {
+        for layer in limb.layers() {
             let first_triangle = mesh.triangles.len();
 
-            // Caps are left out where the layer tapers to zero height, since its two
-            // boundary faces already meet there
-            let sections = &limb.sections()[layer.range.clone()];
-            mesh.add_solid(sections, layer_index, layer_index + 1, !layer.tapered_start, !layer.tapered_end);
+            mesh.add_faces(limb, &layer.faces);
 
             mesh.groups.push(MeshGroup {
                 name: layer.name.clone(),
@@ -71,11 +101,8 @@ impl TriangleMesh {
     // touch cover their shared interface twice, once from either side. A viewer wants
     // exactly that, because the two sides are coloured differently, but it leaves an
     // edge on an interface belonging to four triangles, and a tool that asks which side
-    // of the surface is inside has no answer. Here only the outside of the limb is
-    // meshed, so every edge belongs to two triangles and the solid can be filled.
-    //
-    // The outermost boundaries bound the limb whatever the layers do in between, since
-    // a layer that tapers out does not move them, it only meets its neighbour.
+    // of the surface is inside has no answer. Here only the faces on the outside of the
+    // limb are meshed, so every edge belongs to two triangles and the solid can be filled.
     pub fn shell(limb: &SampledLimbGeometry) -> Self {
         let mut mesh = Self {
             vertices: Vec::new(),
@@ -83,7 +110,7 @@ impl TriangleMesh {
             groups: Vec::new(),
         };
 
-        mesh.add_solid(limb.sections(), 0, limb.layers().len(), true, true);
+        mesh.add_faces(limb, &limb.exterior_faces());
 
         // The limb as a whole is made of several materials and so has neither one name
         // of its own nor one colour. Formats that carry those are better served by the
@@ -114,71 +141,29 @@ impl TriangleMesh {
         &self.groups
     }
 
-    // Adds a closed surface between two boundaries of the limb, over the given sections.
-    //
-    // Four faces run along the limb and a cap closes each end, unless the caller asks
-    // for it to be left open because the two boundaries already meet there.
-    fn add_solid(&mut self, sections: &[LimbSection], back: usize, belly: usize, cap_start: bool, cap_end: bool) {
-        // The order of the two rows decides which way the triangles of a face point, and
-        // is chosen here so that all of them face out of the solid
-        self.add_strip(sections, (back, LEFT), (back, RIGHT));
-        self.add_strip(sections, (belly, RIGHT), (belly, LEFT));
-        self.add_strip(sections, (belly, LEFT), (back, LEFT));
-        self.add_strip(sections, (back, RIGHT), (belly, RIGHT));
+    // Adds the triangles of the given faces. Each face comes as a strip whose quads go round
+    // the same way as its edge loop, counterclockwise as seen from outside, and the triangles
+    // follow them so that they point outward.
+    fn add_faces(&mut self, limb: &SampledLimbGeometry, faces: &[usize]) {
+        // Vertices by the way their face looks and by their position, which coinciding
+        // points have bit for bit, since they are computed from the same numbers
+        let mut welded: HashMap<(Facing, [u64; 3]), u32> = HashMap::new();
 
-        if cap_start {
-            self.add_cap(&sections[0], back, belly, false);
+        for &face in faces {
+            let facing = Facing::of(limb.surfaces()[limb.faces()[face].surface], limb.faces()[face].positive);
+
+            let pairs: Vec<[u32; 2]> = limb.strip(face).into_iter().map(|pair| pair.map(|position: Vector3| {
+                let key = (facing, [position.x.to_bits(), position.y.to_bits(), position.z.to_bits()]);
+                *welded.entry(key).or_insert_with(|| self.add_vertex(position))
+            })).collect();
+
+            for window in pairs.windows(2) {
+                let ([a, b], [c, d]) = (window[0], window[1]);
+
+                self.add_triangle([a, c, d]);
+                self.add_triangle([a, d, b]);
+            }
         }
-        if cap_end {
-            self.add_cap(&sections[sections.len() - 1], back, belly, true);
-        }
-    }
-
-    // Adds the triangles between two rows of points that run along the limb, with one
-    // point of each row per section.
-    //
-    // The triangles are wound so that their normal is the direction along the limb
-    // crossed with the direction from the first row to the second. Naming the rows in
-    // the right order is therefore how the caller makes a face point outwards.
-    fn add_strip(&mut self, sections: &[LimbSection], row0: (usize, usize), row1: (usize, usize)) {
-        let mut indices: Vec<[u32; 2]> = Vec::with_capacity(sections.len());
-
-        for section in sections {
-            let position0 = section.bounds[row0.0][row0.1];
-            let position1 = section.bounds[row1.0][row1.1];
-
-            // Where the layer has tapered to zero height the two rows meet in a single
-            // point, which both of them then share. The shared vertex still borders one
-            // triangle that is not degenerate and so still gets a usable normal.
-            let index0 = self.add_vertex(position0);
-            let index1 = if position1 == position0 { index0 } else { self.add_vertex(position1) };
-
-            indices.push([index0, index1]);
-        }
-
-        for pair in indices.windows(2) {
-            let [a, b] = pair[0];
-            let [c, d] = pair[1];
-
-            self.add_triangle([a, c, d]);
-            self.add_triangle([a, d, b]);
-        }
-    }
-
-    // Adds the quad that closes off one end of a layer. The two boundaries swap roles
-    // between the two ends, which turns the quad around so that both caps face outwards.
-    fn add_cap(&mut self, section: &LimbSection, back: usize, belly: usize, at_end: bool) {
-        let corners = if at_end {
-            [(belly, LEFT), (belly, RIGHT), (back, RIGHT), (back, LEFT)]
-        }
-        else {
-            [(belly, RIGHT), (belly, LEFT), (back, LEFT), (back, RIGHT)]
-        };
-
-        let corners = corners.map(|(boundary, side)| self.add_vertex(section.bounds[boundary][side]));
-
-        self.add_triangle([corners[0], corners[1], corners[2]]);
-        self.add_triangle([corners[0], corners[2], corners[3]]);
     }
 
     // Adds a vertex without a normal yet and returns its index
@@ -201,8 +186,8 @@ impl TriangleMesh {
     // Averages the normals of the triangles meeting at each vertex, weighted by their
     // area, which is what the cross product of two triangle edges already provides.
     //
-    // Since a position is only shared by triangles of the same face, this smooths the
-    // shading within a face without rounding off the edges between them.
+    // Only faces that look the same way share vertices, so this smooths the shading
+    // across them without rounding off the edges where the limb turns a corner.
     fn compute_normals(&mut self) {
         for index in 0..self.triangles.len() {
             let [a, b, c] = self.triangles[index];

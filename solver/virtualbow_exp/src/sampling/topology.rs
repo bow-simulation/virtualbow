@@ -1,26 +1,16 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use crate::sampling::{SampledLimbGeometry, LEFT, RIGHT};
+use super::{LayerExtent, LEFT, RIGHT};
 
-// Topology of the limb as a boundary representation: the vertices, edges and faces that enclose the solid of every layer, and how they connect.
-//
-// Wherever two layers touch, they share the surface, the edges and the vertices of their interface rather than each having their own,
-// so that the interface exists only once. Faces are split along the limb only where something about them changes, which is where
-// a layer begins or ends, or where a different layer comes to lie on the other side of a boundary.
-//
-// Every face is bounded by a loop of edges that runs counterclockwise as seen from outside its
-// solid, so that the faces of a solid traverse each of its edges once in each direction.
-//
-// This is topology only. Positions are looked up in the sampled geometry by section, boundary and side,
-// and the actual curves and surfaces that the edges and faces lie on are left to the format that the limb is exported to.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LimbTopology {
-    vertices: Vec<Vertex>,
-    edges: Vec<Edge>,
-    surfaces: Vec<Surface>,
-    faces: Vec<Face>,
-    solids: Vec<Solid>,
+// The topology of the layers, as the builder puts it together from their extents. It becomes
+// part of the sampled limb geometry, which is where it is described and accessed.
+pub(super) struct Topology {
+    pub vertices: Vec<Vertex>,
+    pub edges: Vec<Edge>,
+    pub surfaces: Vec<Surface>,
+    pub faces: Vec<Face>,
+    pub shells: Vec<Vec<usize>>,    // For every layer, the faces that enclose it
 }
 
 // A point at which edges meet: where a layer boundary crosses one side of a cross section.
@@ -74,68 +64,37 @@ pub struct Face {
     pub edges: Vec<OrientedEdge>,   // The edge loop around the face, counterclockwise as seen from outside the solid
 }
 
-// The closed shell of faces around one layer of the limb
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Solid {
-    pub layer: usize,       // Index of the layer
-    pub faces: Vec<usize>,  // Indices of the faces that enclose it
-}
-
-impl LimbTopology {
-    // Builds the topology of the given sampled limb, with one solid per layer
-    pub fn new(limb: &SampledLimbGeometry) -> Self {
-        let mut builder = Builder::new(limb);
-        for layer in 0..limb.layers().len() {
+impl Topology {
+    // Builds the topology of the layers with the given extents, with one closed shell of
+    // faces for each
+    pub fn new(extents: &[LayerExtent]) -> Self {
+        let mut builder = Builder::new(extents);
+        for layer in 0..extents.len() {
             builder.add_solid(layer);
         }
 
         builder.topology
-    }
-
-    // Immutable access to the vertices, which the edges refer to by index
-    pub fn vertices(&self) -> &[Vertex] {
-        &self.vertices
-    }
-
-    // Immutable access to the edges, which the faces refer to by index
-    pub fn edges(&self) -> &[Edge] {
-        &self.edges
-    }
-
-    // Immutable access to the surfaces, which the faces refer to by index
-    pub fn surfaces(&self) -> &[Surface] {
-        &self.surfaces
-    }
-
-    // Immutable access to the faces, which the solids refer to by index
-    pub fn faces(&self) -> &[Face] {
-        &self.faces
-    }
-
-    // Immutable access to the solids, one per layer and in the order of the layers
-    pub fn solids(&self) -> &[Solid] {
-        &self.solids
     }
 }
 
 // Builds the topology one solid at a time, adding every vertex, edge and surface only the
 // first time it is asked for, so that later layers find and reuse what earlier ones made
 struct Builder<'a> {
-    limb: &'a SampledLimbGeometry,
+    extents: &'a [LayerExtent],
     spans: Vec<(usize, usize)>,
     canonical: Vec<Vec<usize>>,
-    topology: LimbTopology,
+    topology: Topology,
     vertex_index: HashMap<Vertex, usize>,
     edge_index: HashMap<Edge, usize>,
     surface_index: HashMap<Surface, usize>,
 }
 
 impl<'a> Builder<'a> {
-    fn new(limb: &'a SampledLimbGeometry) -> Self {
-        let n_boundaries = limb.layers().len() + 1;
+    fn new(extents: &'a [LayerExtent]) -> Self {
+        let n_boundaries = extents.len() + 1;
 
         // Section indices at which a layer begins or ends, without duplicates
-        let mut indices: Vec<usize> = limb.layers().iter().flat_map(|layer| [layer.range.start, layer.range.end - 1]).collect();
+        let mut indices: Vec<usize> = extents.iter().flat_map(|extent| [extent.range.start, extent.range.end - 1]).collect();
         indices.sort_unstable();
         indices.dedup();
 
@@ -149,7 +108,7 @@ impl<'a> Builder<'a> {
         let canonical: Vec<Vec<usize>> = spans.iter().map(|&(from, to)| {
             let mut result = vec![0; n_boundaries];
             for boundary in 1..n_boundaries {
-                result[boundary] = if limb.layers()[boundary - 1].covers(from, to) {
+                result[boundary] = if extents[boundary - 1].covers(from, to) {
                     boundary
                 } else {
                     result[boundary - 1]
@@ -160,15 +119,15 @@ impl<'a> Builder<'a> {
         }).collect();
 
         Self {
-            limb,
+            extents,
             spans,
             canonical,
-            topology: LimbTopology {
+            topology: Topology {
                 vertices: Vec::new(),
                 edges: Vec::new(),
                 surfaces: Vec::new(),
                 faces: Vec::new(),
-                solids: Vec::new(),
+                shells: Vec::new(),
             },
             vertex_index: HashMap::new(),
             edge_index: HashMap::new(),
@@ -184,7 +143,7 @@ impl<'a> Builder<'a> {
     // the same places. A side face only has to end where one of the two boundaries that it
     // is ruled between changes.
     fn add_solid(&mut self, layer: usize) {
-        let limb = self.limb;
+        let extents = self.extents;
         let belly = layer + 1;
 
         let covered: Vec<usize> = (0..self.spans.len()).filter(|&span| self.covers(layer, span)).collect();
@@ -235,14 +194,14 @@ impl<'a> Builder<'a> {
         let first = back_runs.first().expect("A layer covers at least one span").0;
         let last = back_runs.last().expect("A layer covers at least one span").1;
 
-        if !limb.layers()[layer].tapered_start {
+        if !extents[layer].tapered_start {
             faces.push(self.add_cap(self.spans[first].0, layer, self.canonical[first][layer], false));
         }
-        if !limb.layers()[layer].tapered_end {
+        if !extents[layer].tapered_end {
             faces.push(self.add_cap(self.spans[last].1, layer, self.canonical[last][layer], true));
         }
 
-        self.topology.solids.push(Solid { layer, faces });
+        self.topology.shells.push(faces);
     }
 
     // The loop around a face that is bounded by two rails running along the limb over a run
@@ -316,7 +275,7 @@ impl<'a> Builder<'a> {
     // has zero height, shares that one's vertex.
     fn vertex(&mut self, section: usize, boundary: usize, side: usize) -> usize {
         let mut boundary = boundary;
-        while boundary > 0 && !self.limb.layers()[boundary - 1].positive_at(section) {
+        while boundary > 0 && !self.extents[boundary - 1].positive_at(section) {
             boundary -= 1;
         }
 
@@ -347,7 +306,7 @@ impl<'a> Builder<'a> {
     // The edge through the given layer at the cross section, from its back to its belly, or
     // None where the layer has zero height and the two ends would be the same point
     fn height(&mut self, section: usize, layer: usize, side: usize) -> Option<usize> {
-        if !self.limb.layers()[layer].positive_at(section) {
+        if !self.extents[layer].positive_at(section) {
             return None;
         }
 
@@ -360,13 +319,13 @@ impl<'a> Builder<'a> {
     // Whether the given layer is present over the whole span
     fn covers(&self, layer: usize, span: usize) -> bool {
         let (from, to) = self.spans[span];
-        self.limb.layers()[layer].covers(from, to)
+        self.extents[layer].covers(from, to)
     }
 
     // The layer directly below the given one over the span, passing over those that are
     // absent there, if there is one
     fn layer_below(&self, layer: usize, span: usize) -> Option<usize> {
-        (layer + 1..self.limb.layers().len()).find(|&other| self.covers(other, span))
+        (layer + 1..self.extents.len()).find(|&other| self.covers(other, span))
     }
 }
 

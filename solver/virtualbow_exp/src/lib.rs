@@ -5,4 +5,3 @@ pub mod obj;
 pub mod sampling;
 pub mod step;
 pub mod stl;
-pub mod topology;

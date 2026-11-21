@@ -2,7 +2,7 @@
 
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::{BowModel, Height, Layer};
-use virtualbow_exp::sampling::{SampledLimbGeometry, LEFT, RIGHT};
+use virtualbow_exp::sampling::{SampledLimbGeometry, Surface, LEFT, RIGHT};
 use virtualbow_exp::step::limb::convert_to_step;
 
 const TOLERANCE: f64 = 1e-5;
@@ -179,12 +179,21 @@ fn test_cap_rule() {
     model.section.layers[1] = Layer::new("Core", "Maple", Height::new(vec![[0.0, 0.010], [0.6, 0.0]]));
 
     let limb = sampled(&model);
+    let last = limb.sections().len() - 1;
 
-    assert!(!limb.layers()[1].tapered_start);
-    assert!(limb.layers()[1].tapered_end, "The tapered layer must not be capped where it runs out");
+    // The sections at which a layer has a cap
+    let caps = |layer: usize| -> Vec<usize> {
+        limb.layers()[layer].faces.iter()
+            .filter_map(|&face| match limb.surfaces()[limb.faces()[face].surface] {
+                Surface::Section(section) => Some(section),
+                _ => None,
+            })
+            .collect()
+    };
 
-    assert!(!limb.layers()[0].tapered_start && !limb.layers()[0].tapered_end);
-    assert!(!limb.layers()[2].tapered_start && !limb.layers()[2].tapered_end);
+    assert_eq!(caps(1), [0], "The tapered layer must not be capped where it runs out");
+    assert_eq!(caps(0), [0, last]);
+    assert_eq!(caps(2), [0, last]);
 }
 
 #[test]
