@@ -3,6 +3,8 @@
 // into entities first.
 
 use std::collections::{HashMap, HashSet};
+
+use nalgebra::Vector3;
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::{BowModel, Height, Layer};
 use virtualbow_exp::sampling::SampledLimbGeometry;
@@ -80,6 +82,15 @@ impl Instance {
 
         result
     }
+}
+
+// The coordinates of a point or the ratios of a direction
+fn coordinates(instance: &Instance) -> Vector3<f64> {
+    let values: Vec<f64> = instance.values().iter().skip(1)
+        .map(|v| v.trim_matches(|c| c == '(' || c == ')').replace('E', "e").parse().expect("Coordinate is a valid real"))
+        .collect();
+
+    Vector3::new(values[0], values[1], values[2])
 }
 
 // Parses the data section into a map from entity number to instance
@@ -353,6 +364,61 @@ fn test_directions_are_normalized() {
 
         let norm = ratios.iter().map(|r| r*r).sum::<f64>().sqrt();
         assert!((norm - 1.0).abs() < 1e-12, "Direction #{id} has norm {norm}");
+    }
+}
+
+#[test]
+fn test_faces_agree_with_their_surfaces() {
+    // A face states with same_sense whether it points to the side of its surface that the
+    // surface's own normal does. That normal follows from how the export parametrizes the
+    // surface rather than from the topology, so this is where the two meet and have to be
+    // checked against each other.
+    for limb in [example_limb(), mixed_limb()] {
+        let (_, entities) = converted(&limb);
+
+        let forward = |instance: &Instance| instance.arguments.ends_with(".T.)");
+        let point = |vertex: usize| coordinates(&entities[&entities[&vertex].references()[0]]);
+
+        for (id, face) in of_type(&entities, "ADVANCED_FACE") {
+            let references = face.references();
+            let (bound, surface) = (references[0], references[1]);
+
+            // The corners of the loop, and the vector area it encloses, which points to the
+            // side that the loop runs counterclockwise around
+            let edge_loop = entities[&bound].references()[0];
+            let corners: Vec<Vector3<f64>> = entities[&edge_loop].references().iter().map(|oriented| {
+                let ends = entities[&entities[oriented].references()[0]].references();
+                point(if forward(&entities[oriented]) { ends[0] } else { ends[1] })
+            }).collect();
+
+            let area: Vector3<f64> = (0..corners.len()).map(|k| corners[k].cross(&corners[(k + 1) % corners.len()])).sum();
+
+            // The normal of the surface itself, near the face
+            let normal = match entities[&surface].keyword.as_str() {
+                "PLANE" => {
+                    let placement = entities[&surface].references()[0];
+                    coordinates(&entities[&entities[&placement].references()[1]])
+                }
+                "B_SPLINE_SURFACE_WITH_KNOTS" => {
+                    // The control points are the surface's only references, one row for each
+                    // end of u with v running along it. The derivatives are taken at the column
+                    // closest to the face, since the surface turns with the profile.
+                    let points: Vec<Vector3<f64>> = entities[&surface].references().iter().map(|p| coordinates(&entities[p])).collect();
+                    let (row_0, row_1) = points.split_at(points.len()/2);
+
+                    let centre = corners.iter().sum::<Vector3<f64>>()/(corners.len() as f64);
+                    let column = (0..row_0.len() - 1)
+                        .min_by(|&a, &b| (row_0[a] - centre).norm().total_cmp(&(row_0[b] - centre).norm()))
+                        .expect("A surface has more than one column");
+
+                    (row_1[column] - row_0[column]).cross(&(row_0[column + 1] - row_0[column]))
+                }
+                other => panic!("Face #{id} lies on an unexpected {other}"),
+            };
+
+            let same_sense = forward(face);
+            assert_eq!(area.dot(&normal) > 0.0, same_sense, "Face #{id} claims a same_sense of {same_sense} that its surface contradicts");
+        }
     }
 }
 

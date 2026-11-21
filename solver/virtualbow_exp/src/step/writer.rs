@@ -51,6 +51,12 @@ pub enum Logical {
     Unknown,
 }
 
+impl From<bool> for Logical {
+    fn from(value: bool) -> Self {
+        if value { Self::True } else { Self::False }
+    }
+}
+
 impl std::ops::Not for Logical {
     type Output = Self;
 
