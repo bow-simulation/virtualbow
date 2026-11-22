@@ -51,7 +51,7 @@ impl LayeredCrossSection {
 
         // The list of layers is ordered from back to belly.
         // (From belly to back would make the following calculations easier, but then the order in the user interface would be reversed from the 3d view of the bow.)
-        // For any point along the limb we want to find the relationship between the layer heights h[0]...h[n-1] and the layer bounds y[0]...y[k-1] in cross-section coordinates.
+        // For any point along the limb we want to find the relationship between the layer heights h[0]...h[n-1] and the layer boundaries y[0]...y[k-1] in cross-section coordinates.
         // Initially we align the first layer boundary y[0], which is the back of the first layer and the section, at coordinate zero.
         // The other layer boundaries follow by partially summing up the heights up to that layer in negative direction:
         //
@@ -213,15 +213,15 @@ impl LayeredCrossSection {
 
     // Computes the layer boundaries at normalized length n in [0, 1].
     // Also returns the layer heights as a byproduct.
-    pub fn layer_bounds(&self, n: f64) -> (DVector<f64>, DVector<f64>) {
+    pub fn layer_boundaries(&self, n: f64) -> (DVector<f64>, DVector<f64>) {
         let h = self.layer_heights(n);
         (&self.stacking*&h, h)
     }
 
-    // Computes the section boundaries (belly, back) at normalized length n.
-    // Equivalent to first and last layer bound.
-    pub fn section_bounds(&self, n: f64) -> (f64, f64) {
-        let (y, _) = self.layer_bounds(n);
+    // Computes the section boundaries (back, belly) at normalized length n.
+    // Equivalent to the first and last layer boundary.
+    pub fn section_boundaries(&self, n: f64) -> (f64, f64) {
+        let (y, _) = self.layer_boundaries(n);
         (y[0], y[y.len() - 1])
     }
 
@@ -236,7 +236,7 @@ impl LayeredCrossSection {
 impl CrossSection for LayeredCrossSection {
     fn stiffness(&self, n: f64) -> SMatrix<f64, 3, 3> {
         let w = self.width(n);
-        let (y, h) = self.layer_bounds(n);
+        let (y, h) = self.layer_boundaries(n);
 
         let Cee = self.layers.iter().map(|layer| {
             let h = layer.height.value(n, Extrapolation::Constant);
@@ -270,7 +270,7 @@ impl CrossSection for LayeredCrossSection {
 
     fn mass(&self, n: f64) -> SMatrix<f64, 3, 3> {
         let w = self.width(n);
-        let (y, h) = self.layer_bounds(n);
+        let (y, h) = self.layer_boundaries(n);
 
         let ρA = self.layers.iter().map(|layer| {
             let h = layer.height.value(n, Extrapolation::Constant);
@@ -304,8 +304,8 @@ impl CrossSection for LayeredCrossSection {
 
     // Strain evaluation matrices, two for each layer (back, belly)
     fn strain_recovery(&self, n: f64) -> Vec<SVector<f64, 3>> {
-        // Layer bounds are the points of interest
-        let (y, _) = self.layer_bounds(n);
+        // Layer boundaries are the points of interest
+        let (y, _) = self.layer_boundaries(n);
 
         let mut results = Vec::with_capacity(2*self.layers.len());
         for i in 0..self.layers.len() {
@@ -325,8 +325,8 @@ impl CrossSection for LayeredCrossSection {
 
     // Strain evaluation matrices, two for each layer (back, belly)
     fn stress_recovery(&self, n: f64) -> Vec<SVector<f64, 3>> {
-        // Layer bounds are the points of interest
-        let (y, _) = self.layer_bounds(n);
+        // Layer boundaries are the points of interest
+        let (y, _) = self.layer_boundaries(n);
 
         let mut results = Vec::with_capacity(2*self.layers.len());
         for i in 0..self.layers.len() {
@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn test_geometry_single_layer() {
-        // Checks the geometry of a single-layer cross-section, i.e. width, height and layer bounds
+        // Checks the geometry of a single-layer cross-section, i.e. width, height and layer boundaries
 
         let ws = 0.1;              // Width at start
         let we = 0.05;             // Width at end
@@ -416,22 +416,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.0, -hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.0, -hs]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.0, -hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.0, -hm]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.0, -he]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment SectionBelly
         let section = Section::new(LayerAlignment::SectionBelly, width.clone(), materials.clone(), layers.clone());
@@ -441,22 +441,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment SectionCenter
         let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
@@ -466,22 +466,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.5*hs, -0.5*hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.5*hs, -0.5*hs]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.5*hm, -0.5*hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.5*hm, -0.5*hm]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he, -0.5*he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.5*he, -0.5*he]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBelly (same as SectionBelly since section consists of only one layer)
         let section = Section::new(LayerAlignment::LayerBelly("layer".into()), width.clone(), materials.clone(), layers.clone());
@@ -491,22 +491,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBack (same as SectionBack since section consists of only one layer)
         let section = Section::new(LayerAlignment::LayerBack("layer".into()), width.clone(), materials.clone(), layers.clone());
@@ -516,22 +516,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.0, -hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.0, -hs]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.0, -hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.0, -hm]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.0, -he]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerCenter (same as SectionCenter since section consists of only one layer)
         let section = Section::new(LayerAlignment::LayerCenter("layer".into()), width.clone(), materials.clone(), layers.clone());
@@ -541,27 +541,27 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.5*hs, -0.5*hs]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.5*hs, -0.5*hs]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.5*hm, -0.5*hm]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.5*hm, -0.5*hm]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he, -0.5*he]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.5*he, -0.5*he]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
     }
 
     #[test]
     fn test_geometry_multi_layer() {
-        // Checks the geometry of a multi-layer cross-section, i.e. width, height and layer bounds
+        // Checks the geometry of a multi-layer cross-section, i.e. width, height and layer boundaries
 
         // Width (start, end, middle)
         let ws = 0.1;
@@ -599,22 +599,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.0, -hs0, -(hs0 + hs1), -(hs0 + hs1 + hs2)]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.0, -hs0, -(hs0 + hs1), -(hs0 + hs1 + hs2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.0, -hm0, -(hm0 + hm1), -(hm0 + hm1 + hm2)]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.0, -hm0, -(hm0 + hm1), -(hm0 + hm1 + hm2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he0, -(he0 + he1), -(he0 + he1 + he2)]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.0, -he0, -(he0 + he1), -(he0 + he1 + he2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment SectionBelly
         let section = Section::new(LayerAlignment::SectionBelly, width.clone(), materials.clone(), layers.clone());
@@ -624,22 +624,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs0 + hs1 + hs2, hs1 + hs2, hs2, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs0 + hs1 + hs2, hs1 + hs2, hs2, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm0 + hm1 + hm2, hm1 + hm2, hm2, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm0 + hm1 + hm2, hm1 + hm2, hm2, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1 + he2, he1 + he2, he2, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he0 + he1 + he2, he1 + he2, he2, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment SectionCenter
         let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
@@ -649,22 +649,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.5*(hs0 + hs1 + hs2), 0.5*(hs0 + hs1 + hs2) - hs0, 0.5*(hs0 + hs1 + hs2) - hs0 - hs1, 0.5*(hs0 + hs1 + hs2) - hs0 - hs1 - hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.5*(hs0 + hs1 + hs2), 0.5*(hs0 + hs1 + hs2) - hs0, 0.5*(hs0 + hs1 + hs2) - hs0 - hs1, 0.5*(hs0 + hs1 + hs2) - hs0 - hs1 - hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.5*(hm0 + hm1 + hm2), 0.5*(hm0 + hm1 + hm2) - hm0, 0.5*(hm0 + hm1 + hm2) - hm0 - hm1, 0.5*(hm0 + hm1 + hm2) - hm0 - hm1 - hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.5*(hm0 + hm1 + hm2), 0.5*(hm0 + hm1 + hm2) - hm0, 0.5*(hm0 + hm1 + hm2) - hm0 - hm1, 0.5*(hm0 + hm1 + hm2) - hm0 - hm1 - hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*(he0 + he1 + he2), 0.5*(he0 + he1 + he2) - he0, 0.5*(he0 + he1 + he2) - he0 - he1, 0.5*(he0 + he1 + he2) - he0 - he1 - he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.5*(he0 + he1 + he2), 0.5*(he0 + he1 + he2) - he0, 0.5*(he0 + he1 + he2) - he0 - he1, 0.5*(he0 + he1 + he2) - he0 - he1 - he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBack for Layer 0
         let section = Section::new(LayerAlignment::LayerBack("layer_0".into()), width.clone(), materials.clone(), layers.clone());
@@ -674,22 +674,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.0, -hs0, -(hs0 + hs1), -(hs0 + hs1 + hs2)]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.0, -hs0, -(hs0 + hs1), -(hs0 + hs1 + hs2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.0, -hm0, -(hm0 + hm1), -(hm0 + hm1 + hm2)]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.0, -hm0, -(hm0 + hm1), -(hm0 + hm1 + hm2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he0, -(he0 + he1), -(he0 + he1 + he2)]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.0, -he0, -(he0 + he1), -(he0 + he1 + he2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBelly for Layer 0
         let section = Section::new(LayerAlignment::LayerBelly("layer_0".into()), width.clone(), materials.clone(), layers.clone());
@@ -699,22 +699,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs0, 0.0, -hs1, -(hs1 + hs2)]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs0, 0.0, -hs1, -(hs1 + hs2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm0, 0.0, -hm1, -(hm1 + hm2)]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm0, 0.0, -hm1, -(hm1 + hm2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0, 0.0, -he1, -(he1 + he2)]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he0, 0.0, -he1, -(he1 + he2)]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerCenter for Layer 0
         let section = Section::new(LayerAlignment::LayerCenter("layer_0".into()), width.clone(), materials.clone(), layers.clone());
@@ -724,22 +724,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.5*hs0, -0.5*hs0, -0.5*hs0 - hs1, -0.5*hs0 - hs1 - hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.5*hs0, -0.5*hs0, -0.5*hs0 - hs1, -0.5*hs0 - hs1 - hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.5*hm0, -0.5*hm0, -0.5*hm0 - hm1, -0.5*hm0 - hm1 - hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.5*hm0, -0.5*hm0, -0.5*hm0 - hm1, -0.5*hm0 - hm1 - hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he0, -0.5*he0, -0.5*he0 - he1, -0.5*he0 - he1 - he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.5*he0, -0.5*he0, -0.5*he0 - he1, -0.5*he0 - he1 - he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBack for Layer 1
         let section = Section::new(LayerAlignment::LayerBack("layer_1".into()), width.clone(), materials.clone(), layers.clone());
@@ -749,22 +749,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs0, 0.0, -hs1, -hs1 - hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs0, 0.0, -hs1, -hs1 - hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm0, 0.0, -hm1, -hm1 - hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm0, 0.0, -hm1, -hm1 - hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0, 0.0, -he1, -he1 - he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he0, 0.0, -he1, -he1 - he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBelly for Layer 1
         let section = Section::new(LayerAlignment::LayerBelly("layer_1".into()), width.clone(), materials.clone(), layers.clone());
@@ -774,22 +774,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs0 + hs1, hs1, 0.0, -hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs0 + hs1, hs1, 0.0, -hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm0 + hm1, hm1, 0.0, -hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm0 + hm1, hm1, 0.0, -hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1, he1, 0.0, -he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he0 + he1, he1, 0.0, -he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerCenter for Layer 1
         let section = Section::new(LayerAlignment::LayerCenter("layer_1".into()), width.clone(), materials.clone(), layers.clone());
@@ -799,22 +799,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.5*hs1 + hs0, 0.5*hs1, -0.5*hs1, -0.5*hs1 - hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.5*hs1 + hs0, 0.5*hs1, -0.5*hs1, -0.5*hs1 - hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.5*hm1 + hm0, 0.5*hm1, -0.5*hm1, -0.5*hm1 - hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.5*hm1 + hm0, 0.5*hm1, -0.5*hm1, -0.5*hm1 - hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he1 + he0, 0.5*he1, -0.5*he1, -0.5*he1 - he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.5*he1 + he0, 0.5*he1, -0.5*he1, -0.5*he1 - he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBack for Layer 2
         let section = Section::new(LayerAlignment::LayerBack("layer_2".into()), width.clone(), materials.clone(), layers.clone());
@@ -824,22 +824,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs0 + hs1, hs1, 0.0, -hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs0 + hs1, hs1, 0.0, -hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm0 + hm1, hm1, 0.0, -hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm0 + hm1, hm1, 0.0, -hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1, he1, 0.0, -he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he0 + he1, he1, 0.0, -he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerBelly for Layer 2
         let section = Section::new(LayerAlignment::LayerBelly("layer_2".into()), width.clone(), materials.clone(), layers.clone());
@@ -849,22 +849,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![hs0 + hs1 + hs2, hs1 + hs2, hs2, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![hs0 + hs1 + hs2, hs1 + hs2, hs2, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![hm0 + hm1 + hm2, hm1 + hm2, hm2, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![hm0 + hm1 + hm2, hm1 + hm2, hm2, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1 + he2, he1 + he2, he2, 0.0]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![he0 + he1 + he2, he1 + he2, he2, 0.0]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
 
         // Section with alignment LayerCenter for Layer 2
         let section = Section::new(LayerAlignment::LayerCenter("layer_2".into()), width.clone(), materials.clone(), layers.clone());
@@ -874,22 +874,22 @@ mod tests {
         assert_abs_diff_eq!(section.width(0.0), ws);
         assert_abs_diff_eq!(section.height(0.0), hs0 + hs1 + hs2);
         assert_abs_diff_eq!(section.layer_heights(0.0), dvector![hs0, hs1, hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).0, dvector![0.5*hs2 + hs1 + hs0, 0.5*hs2 + hs1, 0.5*hs2, -0.5*hs2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.0).1, section.layer_heights(0.0));
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).0, dvector![0.5*hs2 + hs1 + hs0, 0.5*hs2 + hs1, 0.5*hs2, -0.5*hs2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.0).1, section.layer_heights(0.0));
 
         // Middle
         assert_abs_diff_eq!(section.width(0.5), wm);
         assert_abs_diff_eq!(section.height(0.5), hm0 + hm1 + hm2);
         assert_abs_diff_eq!(section.layer_heights(0.5), dvector![hm0, hm1, hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).0, dvector![0.5*hm2 + hm1 + hm0, 0.5*hm2 + hm1, 0.5*hm2, -0.5*hm2]);
-        assert_abs_diff_eq!(section.layer_bounds(0.5).1, section.layer_heights(0.5));
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).0, dvector![0.5*hm2 + hm1 + hm0, 0.5*hm2 + hm1, 0.5*hm2, -0.5*hm2]);
+        assert_abs_diff_eq!(section.layer_boundaries(0.5).1, section.layer_heights(0.5));
 
         // End
         assert_abs_diff_eq!(section.width(1.0), we);
         assert_abs_diff_eq!(section.height(1.0), he0 + he1 + he2);
         assert_abs_diff_eq!(section.layer_heights(1.0), dvector![he0, he1, he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he2 + he1 + he0, 0.5*he2 + he1, 0.5*he2, -0.5*he2]);
-        assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).0, dvector![0.5*he2 + he1 + he0, 0.5*he2 + he1, 0.5*he2, -0.5*he2]);
+        assert_abs_diff_eq!(section.layer_boundaries(1.0).1, section.layer_heights(1.0));
     }
 
     #[test]

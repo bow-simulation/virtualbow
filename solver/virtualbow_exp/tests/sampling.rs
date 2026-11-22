@@ -22,7 +22,7 @@ fn test_structure() {
 
     // Three layers produce four boundaries, and every section has to agree
     assert_eq!(limb.layers().len(), 3);
-    assert!(limb.sections().iter().all(|section| section.bounds.len() == 4));
+    assert!(limb.sections().iter().all(|section| section.boundaries.len() == 4));
 
     // The positions run from zero to one and are strictly increasing
     assert_eq!(limb.sections().first().unwrap().eta, 0.0);
@@ -169,7 +169,7 @@ fn test_tapered_layer_extent() {
     let beyond = core.range.end;
     assert_eq!(limb.back_layer(beyond), 0);
     assert_eq!(limb.belly_layer(beyond), 2);
-    assert_eq!(sections[beyond].bounds[1], sections[beyond].bounds[2]);
+    assert_eq!(sections[beyond].boundaries[1], sections[beyond].boundaries[2]);
 }
 
 #[test]
@@ -215,18 +215,18 @@ fn test_boundaries_are_ordered_and_sides_are_symmetric() {
 
     for section in limb.sections() {
         // Boundaries run from the back to the belly, so the offset decreases
-        for pair in section.bounds.windows(2) {
+        for pair in section.boundaries.windows(2) {
             let back = pair[0][LEFT];
             let belly = pair[1][LEFT];
             assert!(belly.y <= back.y + 1e-12, "Boundaries are not ordered at n = {}", section.eta);
         }
 
         // The two sides differ only in the sign of their z coordinate
-        for bound in &section.bounds {
-            assert_eq!(bound[LEFT].x, bound[RIGHT].x);
-            assert_eq!(bound[LEFT].y, bound[RIGHT].y);
-            assert_eq!(bound[LEFT].z, -bound[RIGHT].z);
-            assert!(bound[LEFT].z > 0.0, "The width vanishes at n = {}", section.eta);
+        for boundary in &section.boundaries {
+            assert_eq!(boundary[LEFT].x, boundary[RIGHT].x);
+            assert_eq!(boundary[LEFT].y, boundary[RIGHT].y);
+            assert_eq!(boundary[LEFT].z, -boundary[RIGHT].z);
+            assert!(boundary[LEFT].z > 0.0, "The width vanishes at n = {}", section.eta);
         }
     }
 }

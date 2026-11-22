@@ -226,10 +226,10 @@ fn add_frames(step: &mut Step, limb: &SampledLimbGeometry) -> Result<HashMap<usi
 // the back to the belly, and across its width from the right side to the left. In contrast
 // to the prototype these are normalized, since consumers of the file expect unit directions.
 fn axes(limb: &SampledLimbGeometry, section: usize) -> Result<[[f64; 3]; 3], ConversionError> {
-    let bounds = &limb.sections()[section].bounds;
+    let boundaries = &limb.sections()[section].boundaries;
 
-    let z = bounds[0][LEFT] - bounds[0][RIGHT];
-    let y = bounds[bounds.len() - 1][LEFT] - bounds[0][LEFT];
+    let z = boundaries[0][LEFT] - boundaries[0][RIGHT];
+    let y = boundaries[boundaries.len() - 1][LEFT] - boundaries[0][LEFT];
     let x = y.cross(&z);
 
     let unit = |value| unit(value).ok_or(ConversionError::DegenerateSection(section));

@@ -35,7 +35,7 @@ impl LimbExportInfo {
         // Profile and cross-section properties
         let points = lengths.iter().map(|&s| geometry.profile.point(s)).collect_vec();
         let widths = ratios.iter().map(|&n| geometry.section.width(n)).collect_vec();
-        let bounds = ratios.iter().map(|&n| geometry.section.layer_bounds(n).0).collect_vec();
+        let boundaries = ratios.iter().map(|&n| geometry.section.layer_boundaries(n).0).collect_vec();
 
         // Compute layer section geometry
         for iSection in 0..points.len() {
@@ -45,8 +45,8 @@ impl LimbExportInfo {
             let φ = points[iSection][2];
 
             for iLayer in 0..layers.len() {
-                let y_btm = bounds[iSection][iLayer];
-                let y_top = bounds[iSection][iLayer + 1];
+                let y_btm = boundaries[iSection][iLayer];
+                let y_top = boundaries[iSection][iLayer + 1];
 
                 layers[iLayer].sections.push([
                     vector![x - y_top*f64::sin(φ), y + y_top*f64::cos(φ),  z],

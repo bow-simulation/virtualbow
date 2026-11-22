@@ -52,7 +52,7 @@ fn check_output(plotter: &mut Plotter, model: &BowModel) {
 // Checks the properties of the common output, i.e. the outputs that are independent of the simulation mode
 fn check_common_output(model: &BowModel, output: &BowResult) {
     let Common { limb, layers, power_stroke, string_length, string_stiffness, string_mass, limb_mass } = &output.common;
-    let LimbInfo { length, position_eval, position_control: _, curvature_eval: _, width, height, bounds, ratio: _, heights: _, pivot_point: _ } = &limb;    // TODO: Come back to this once the contents of this struct are finalized
+    let LimbInfo { length, position_eval, position_control: _, curvature_eval: _, width, height, boundaries, ratio: _, heights: _, pivot_point: _ } = &limb;    // TODO: Come back to this once the contents of this struct are finalized
 
     // There must be as many lengths as there are limb evaluation points defined in the model
     // Lengths must be sorted in strictly ascending order and start at zero
@@ -60,18 +60,18 @@ fn check_common_output(model: &BowModel, output: &BowResult) {
     assert!(length.iter().tuple_windows().all(|(a, b)| a < b));
     assert!(length[0] == 0.0);
 
-    // Number of positions, widths, heights and bounds must match number of evaluation points
+    // Number of positions, widths, heights and boundaries must match number of evaluation points
     assert!(position_eval.len() == model.settings.num_limb_sample_points);
     assert!(width.len() == model.settings.num_limb_sample_points);
     assert!(height.len() == model.settings.num_limb_sample_points);
-    assert!(bounds.len() == model.settings.num_limb_sample_points);
+    assert!(boundaries.len() == model.settings.num_limb_sample_points);
 
     // Width and height must be strictly positive
     assert!(width.iter().all(|&w| w > 0.0));
     assert!(height.iter().all(|&h| h > 0.0));
 
-    // Number of layer bounds must be consistent with the number of layers defined in the model
-    assert!(bounds.iter().all(|b| b.len() == model.section.layers.len() + 1));
+    // Number of layer boundaries must be consistent with the number of layers defined in the model
+    assert!(boundaries.iter().all(|b| b.len() == model.section.layers.len() + 1));
 
     // Number of layers must match the number of layers defined in the model
     // Layer info doesn't contain much currently, but the layer names must not be empty
@@ -577,11 +577,11 @@ fn check_static_state_physics(model: &BowModel, output: &BowResult) {
                 // Compare the integrated forces to those from the simulation output to check if the stresses are consistent with the section forces.
                 // (Shear force is not calculated since the shear stress is not yet part of the output results)
 
-                let bounds = &output.common.limb.bounds[j];
+                let boundaries = &output.common.limb.boundaries[j];
                 let width = output.common.limb.width[j];
                 let mut forces = SVector::zeros();
 
-                for (k, (&y_back, &y_belly)) in bounds.iter().tuple_windows().enumerate() {
+                for (k, (&y_back, &y_belly)) in boundaries.iter().tuple_windows().enumerate() {
                     // Function of normal stress sigma and its moment sigma*y over the layer's height coordinate y
                     let stresses = |y: f64| {
                         let sigma_back = state.layer_stress[k][j][0];

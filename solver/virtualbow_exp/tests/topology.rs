@@ -61,7 +61,7 @@ fn along(limb: &SampledLimbGeometry, section: usize) -> Vector3 {
     let sections = limb.sections();
     let (from, to) = if section + 1 < sections.len() { (section, section + 1) } else { (section - 1, section) };
 
-    sections[to].bounds[0][LEFT] - sections[from].bounds[0][LEFT]
+    sections[to].boundaries[0][LEFT] - sections[from].boundaries[0][LEFT]
 }
 
 // The edges that bound a face, regardless of their orientation
@@ -280,8 +280,8 @@ fn test_layers_are_capped_exactly_where_they_do_not_taper() {
 
             let expected: Vec<usize> = [layer.range.start, layer.range.end - 1].into_iter()
                 .filter(|&section| {
-                    let bounds = &limb.sections()[section].bounds;
-                    bounds[index] != bounds[index + 1]
+                    let boundaries = &limb.sections()[section].boundaries;
+                    boundaries[index] != boundaries[index + 1]
                 })
                 .collect();
 

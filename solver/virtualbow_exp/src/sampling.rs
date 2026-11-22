@@ -50,7 +50,7 @@ pub struct SampledLimbGeometry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LimbSection {
     pub eta: f64,                     // Normalized position along the limb, from 0 to 1
-    pub bounds: Vec<[Vector3; 2]>,    // 3D points of the layer boundaries, indexed [boundary][side]
+    pub boundaries: Vec<[Vector3; 2]>,    // 3D points of the layer boundaries, indexed [boundary][side]
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -163,13 +163,13 @@ impl SampledLimbGeometry {
     // The point at which the vertex with the given index lies
     pub fn point(&self, vertex: usize) -> Vector3 {
         let vertex = self.vertices[vertex];
-        self.sections[vertex.section].bounds[vertex.boundary][vertex.side]
+        self.sections[vertex.section].boundaries[vertex.boundary][vertex.side]
     }
 
     // The points of a layer boundary on one side of the limb, one for each section. Every
     // rail edge runs along a piece of one of these.
     pub fn rail(&self, boundary: usize, side: usize) -> Vec<Vector3> {
-        self.sections.iter().map(|section| section.bounds[boundary][side]).collect()
+        self.sections.iter().map(|section| section.boundaries[boundary][side]).collect()
     }
 
     // The points of the edge with the given index, from its start to its end: one for each
@@ -182,7 +182,7 @@ impl SampledLimbGeometry {
 
         if let EdgeKind::Rail { boundary, side } = edge.kind {
             let (from, to) = (self.vertices[edge.start].section, self.vertices[edge.end].section);
-            points.extend(self.sections[from + 1..to].iter().map(|section| section.bounds[boundary][side]));
+            points.extend(self.sections[from + 1..to].iter().map(|section| section.boundaries[boundary][side]));
         }
 
         points.push(self.point(edge.end));
@@ -302,11 +302,11 @@ impl LimbSection {
     fn new(geometry: &LimbGeometry, eta: f64) -> Self {
         let [x, y, φ] = geometry.profile.position(eta*geometry.profile.length());
         let w = geometry.section.width(eta);
-        let (bounds, _) = geometry.section.layer_bounds(eta);
+        let (boundaries, _) = geometry.section.layer_boundaries(eta);
 
         // The layer boundaries are offsets from the profile curve along the section
         // normal, and the two sides are half the width to either side of it
-        let bounds = bounds.iter().map(|&b| {
+        let boundaries = boundaries.iter().map(|&b| {
             let x = x - b*f64::sin(φ);
             let y = y + b*f64::cos(φ);
 
@@ -318,7 +318,7 @@ impl LimbSection {
 
         Self {
             eta,
-            bounds
+            boundaries
         }
     }
 
@@ -414,7 +414,7 @@ impl LimbSection {
     // Largest distance between the true geometry at the center of the interval and the straight connection between its ends, over all boundary points of the section.
     // Only the left-side boundary points are evaluated, since the bow is symmetrical.
     fn chord_error(start: &Self, end: &Self, center: &Self) -> f64 {
-        start.bounds.iter().zip(&end.bounds).zip(&center.bounds)
+        start.boundaries.iter().zip(&end.boundaries).zip(&center.boundaries)
             .map(|((b0, b1), b)| (b[LEFT] - 0.5*(b0[LEFT] + b1[LEFT])).norm())
             .fold(0.0, f64::max)
     }

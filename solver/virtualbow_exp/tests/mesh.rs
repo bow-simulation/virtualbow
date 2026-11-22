@@ -130,11 +130,11 @@ fn test_volumes_agree_with_a_direct_quadrature() {
         for (index, (group, layer)) in mesh.groups().iter().zip(limb.layers()).enumerate() {
             // Height times width, and the distance the cross section travels
             let area = |section: &LimbSection| {
-                let bounds = &section.bounds;
-                (bounds[index][LEFT] - bounds[index + 1][LEFT]).norm()*(bounds[index][LEFT].z - bounds[index][RIGHT].z)
+                let boundaries = &section.boundaries;
+                (boundaries[index][LEFT] - boundaries[index + 1][LEFT]).norm()*(boundaries[index][LEFT].z - boundaries[index][RIGHT].z)
             };
             let centre = |section: &LimbSection| {
-                0.5*(section.bounds[index][LEFT] + section.bounds[index + 1][LEFT])
+                0.5*(section.boundaries[index][LEFT] + section.boundaries[index + 1][LEFT])
             };
 
             let quadrature: f64 = limb.sections()[layer.range.clone()].windows(2)
@@ -216,7 +216,7 @@ fn test_vertices_come_from_the_sampling() {
     // geometry of its own
     for (limb, mesh) in [simple(), tapered()] {
         let known: HashSet<Position> = limb.sections().iter()
-            .flat_map(|section| &section.bounds)
+            .flat_map(|section| &section.boundaries)
             .flatten()
             .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
             .collect();
@@ -237,12 +237,12 @@ fn test_tapered_layers_are_not_capped() {
         for section in [layer.range.start, layer.range.end - 1] {
             // At a taper the two boundaries of the layer meet, so its cross section
             // there is a line rather than a rectangle and carries just two points
-            let bounds = &limb.sections()[section].bounds;
-            if bounds[index] != bounds[index + 1] {
+            let boundaries = &limb.sections()[section].boundaries;
+            if boundaries[index] != boundaries[index + 1] {
                 continue;
             }
 
-            let ends: HashSet<Position> = [bounds[0], bounds[bounds.len() - 1]].iter()
+            let ends: HashSet<Position> = [boundaries[0], boundaries[boundaries.len() - 1]].iter()
                 .flatten()
                 .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
                 .collect();
@@ -266,13 +266,13 @@ fn test_the_shell_is_one_solid_covering_the_whole_limb() {
         // across the width of the limb, which are the ones that could lie on one, each is
         // either on the outermost boundaries or on a cap, within a single cross section.
         let outer: HashSet<Position> = limb.sections().iter()
-            .flat_map(|section| [section.bounds[0], section.bounds[section.bounds.len() - 1]])
+            .flat_map(|section| [section.boundaries[0], section.boundaries[section.boundaries.len() - 1]])
             .flatten()
             .map(|point| [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()])
             .collect();
 
         let section_of: HashMap<Position, usize> = limb.sections().iter().enumerate()
-            .flat_map(|(index, section)| section.bounds.iter().flatten().map(move |point| ([point.x.to_bits(), point.y.to_bits(), point.z.to_bits()], index)))
+            .flat_map(|(index, section)| section.boundaries.iter().flatten().map(move |point| ([point.x.to_bits(), point.y.to_bits(), point.z.to_bits()], index)))
             .collect();
 
         for (index, corners) in shell.triangles().iter().enumerate() {

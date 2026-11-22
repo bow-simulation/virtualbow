@@ -23,7 +23,7 @@ pub struct DiscreteLimbGeometry {
     pub s_nodes: Vec<f64>,                   // Arc lengths of the element nodes
     pub k_nodes: Vec<f64>,                   // Curvatures at the element nodes
     pub p_nodes: Vec<[f64; 3]>,              // Positions (x, y, φ) of the element nodes
-    pub y_nodes: Vec<DVector<f64>>,          // Layer bounds (back to belly) at nodes (y in cross-section coordinates)
+    pub y_nodes: Vec<DVector<f64>>,          // Layer boundaries (back to belly) at nodes (y in cross-section coordinates)
     pub h_nodes: Vec<DVector<f64>>,          // Layer heights (back to belly) at nodes
 
     pub p_control: Vec<[f64; 3]>,     // Positions (x, y, φ) of the control points
@@ -32,7 +32,7 @@ pub struct DiscreteLimbGeometry {
     pub s_eval: Vec<f64>,                    // Arc lengths at which the limb quantities are evaluated
     pub k_eval: Vec<f64>,                    // Curvatures at the eval points
     pub p_eval: Vec<[f64; 3]>,               // Positions (x, y, φ) of the evaluation points
-    pub y_eval: Vec<DVector<f64>>,           // Layer bounds at eval points (y in cross-section coordinates)
+    pub y_eval: Vec<DVector<f64>>,           // Layer boundaries at eval points (y in cross-section coordinates)
     pub h_eval: Vec<DVector<f64>>,           // Layer heights at eval points
     pub w_eval: Vec<f64>,                    // Widths at eval points
 
@@ -66,7 +66,7 @@ impl LimbGeometry {
         let profile = ProfileCurve::new(start, &input.profile.segments)?;
 
         // Calculate the eccentricity, i.e. the distance between the reference point (belly) and the profile curve at the root of the limb.
-        let eccentricity = section.section_bounds(0.0).1;
+        let eccentricity = section.section_boundaries(0.0).1;
 
 
         // The pivot point position is the handle parameter (which is measured from the belly side), corrected by the distance between profile and belly
@@ -97,7 +97,7 @@ impl LimbGeometry {
         // Since we can't check this analytically, we check for a fixed number of points along the length of the limb.
         for s in lin_space(0.0..=profile.length(), 1000) {  // Magic number
             let kappa = profile.curvature(s);
-            let (y_back, y_belly) = section.section_bounds(profile.normalize(s));
+            let (y_back, y_belly) = section.section_boundaries(profile.normalize(s));
 
             // Intersection at the back side happens when the curvature is positive, i.e. curved in the back direction and the y coordinate of the back is larger or equal to the radius of curvature
             // Intersection at the belly side happens when the curvature is negative, i.e. curved in the belly direction and the y coordinate of the belly is larger or equal to the radius of curvature
@@ -124,7 +124,7 @@ impl LimbGeometry {
         let n_nodes = s_nodes.iter().map(|&s| self.profile.normalize(s)).collect_vec();
         let k_nodes = s_nodes.iter().map(|&s| self.profile.curvature(s)).collect_vec();
         let p_nodes = s_nodes.iter().map(|&s| self.profile.position(s)).collect_vec();
-        let (y_nodes, h_nodes): (Vec<_>, Vec<_>) = n_nodes.iter().map(|&n| self.section.layer_bounds(n)).unzip();
+        let (y_nodes, h_nodes): (Vec<_>, Vec<_>) = n_nodes.iter().map(|&n| self.section.layer_boundaries(n)).unzip();
 
         // Control points of the profile curve
         //let k_control = s_control.iter().map(|&s| self.profile.curvature(s)).collect_vec();                    // TODO: Implement
@@ -133,8 +133,8 @@ impl LimbGeometry {
         // Equidistant evaluation points along the length of the limb
         let s_eval = lin_space(0.0..=self.profile.length(), n_eval_points).collect_vec();
         let n_eval = s_eval.iter().map(|&s| self.profile.normalize(s)).collect_vec();
-        let y_eval = n_eval.iter().map(|&n| self.section.layer_bounds(n).0).collect_vec();
-        let h_eval = n_eval.iter().map(|&n| self.section.layer_bounds(n).1).collect_vec();    // TODO: Collect in one step
+        let y_eval = n_eval.iter().map(|&n| self.section.layer_boundaries(n).0).collect_vec();
+        let h_eval = n_eval.iter().map(|&n| self.section.layer_boundaries(n).1).collect_vec();    // TODO: Collect in one step
 
         let segments = s_nodes.iter().tuple_windows().enumerate().map(|(i, (&s0, &s1))| {
             // TODO: Better solution for numerical issues?
@@ -193,7 +193,7 @@ impl DiscreteLimbGeometry {
             curvature_eval: self.k_eval.clone(),
             width: self.w_eval.clone(),
             height: self.h_eval.iter().map(|h| h.sum()).collect(),
-            bounds: self.y_eval.iter().map(|y| y.data.clone().into()).collect(),    // TODO: Use map_into()
+            boundaries: self.y_eval.iter().map(|y| y.data.clone().into()).collect(),    // TODO: Use map_into()
             ratio: self.n_eval.clone(),
             heights: self.h_eval.iter().map(|h| h.data.clone().into()).collect(),    // TODO: Use map_into()
             pivot_point: self.draw.pivot_point,

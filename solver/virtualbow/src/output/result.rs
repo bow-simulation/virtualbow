@@ -173,7 +173,7 @@ pub struct LimbInfo {
     pub length: Vec<f64>,
     pub width: Vec<f64>,
     pub height: Vec<f64>,
-    pub bounds: Vec<Vec<f64>>,    // Layer boundaries in y position
+    pub boundaries: Vec<Vec<f64>>,    // Layer boundaries in y position
 
     // Geometry information needed by the model editor
     pub ratio: Vec<f64>,
