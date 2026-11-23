@@ -112,9 +112,8 @@ impl TriangleMesh {
 
         mesh.add_faces(limb, &limb.exterior_faces());
 
-        // The limb as a whole is made of several materials and so has neither one name
-        // of its own nor one colour. Formats that carry those are better served by the
-        // layered mesh anyway.
+        // The limb as a whole is made of several materials and so has neither one name of its own nor one colour.
+        // Formats that carry those are better served by the layered mesh anyway.
         mesh.groups.push(MeshGroup {
             name: String::from("Limb"),
             material: String::new(),

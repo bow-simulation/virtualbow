@@ -3,7 +3,7 @@
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::{BowModel, Height, Layer};
 use virtualbow_exp::sampling::{SampledLimbGeometry, Surface, LEFT, RIGHT};
-use virtualbow_exp::step::limb::convert_to_step;
+use virtualbow_exp::step::convert_to_step;
 
 const TOLERANCE: f64 = 1e-5;
 
@@ -25,9 +25,9 @@ fn test_structure() {
     assert!(limb.sections().iter().all(|section| section.boundaries.len() == 4));
 
     // The positions run from zero to one and are strictly increasing
-    assert_eq!(limb.sections().first().unwrap().eta, 0.0);
-    assert_eq!(limb.sections().last().unwrap().eta, 1.0);
-    assert!(limb.sections().windows(2).all(|w| w[0].eta < w[1].eta));
+    assert_eq!(limb.sections().first().unwrap().rel_length, 0.0);
+    assert_eq!(limb.sections().last().unwrap().rel_length, 1.0);
+    assert!(limb.sections().windows(2).all(|w| w[0].rel_length < w[1].rel_length));
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn test_layer_properties_are_carried_over() {
 fn test_breakpoints_are_hit_exactly() {
     // The transition between the two profile segments is at 0.3 of the total length
     let limb = sampled(&example_model());
-    let positions: Vec<f64> = limb.sections().iter().map(|s| s.eta).collect();
+    let positions: Vec<f64> = limb.sections().iter().map(|s| s.rel_length).collect();
 
     let transition: f64 = 0.3/0.8;
     assert!(
@@ -64,8 +64,8 @@ fn test_refinement_follows_the_curvature() {
     let limb = sampled(&example_model());
     let transition: f64 = 0.3/0.8;
 
-    let straight = limb.sections().iter().filter(|s| s.eta < transition).count();
-    let curved = limb.sections().iter().filter(|s| s.eta > transition).count();
+    let straight = limb.sections().iter().filter(|s| s.rel_length < transition).count();
+    let curved = limb.sections().iter().filter(|s| s.rel_length > transition).count();
 
     assert!(curved > 4*straight, "{straight} sections on the straight part, {curved} on the curved part");
 }
@@ -78,11 +78,33 @@ fn test_exactly_straight_limb_still_has_enough_sections() {
     let limb = sampled(&BowModel::example());
 
     assert!(limb.sections().len() >= 4, "Only {} sections", limb.sections().len());
-    assert_eq!(limb.sections().first().unwrap().eta, 0.0);
-    assert_eq!(limb.sections().last().unwrap().eta, 1.0);
+    assert_eq!(limb.sections().first().unwrap().rel_length, 0.0);
+    assert_eq!(limb.sections().last().unwrap().rel_length, 1.0);
 
     // And it still converts
     assert!(convert_to_step(&limb, "Limb", "VirtualBow", "2026-09-08T12:00:00").is_ok());
+}
+
+#[test]
+fn test_layer_extents_survive_merged_breakpoints() {
+    // Breakpoints closer together than the sampling can tell apart become a single section.
+    // A layer whose control point was merged into another one still has to begin at that
+    // section, as here, where one layer starts at 0.1 + 0.2 and the other one exactly at 0.3.
+    let mut model = example_model();
+    model.section.layers = vec![
+        Layer::new("Back", "Glass Fibre", Height::constant(0.002)),
+        Layer::new("A", "Maple", Height::new(vec![[0.3, 0.0], [1.0, 0.004]])),
+        Layer::new("B", "Bamboo", Height::new(vec![[0.1 + 0.2, 0.0], [1.0, 0.003]])),
+    ];
+
+    let limb = sampled(&model);
+
+    // Both layers begin at the same section, where neither of them has any height yet
+    let start = limb.layer_sections(1).start;
+    assert_eq!(limb.layer_sections(2).start, start, "Layer B begins at a different section than layer A");
+
+    let boundaries = &limb.sections()[start].boundaries;
+    assert_eq!(boundaries[2], boundaries[3], "Layer B has a height where it begins");
 }
 
 #[test]
@@ -93,10 +115,10 @@ fn test_layer_extents_are_found_exactly() {
     model.section.layers[1] = Layer::new("Core", "Maple", Height::new(vec![[0.0, 0.010], [0.6, 0.0]]));
 
     let limb = sampled(&model);
-    let core = &limb.layers()[1];
+    let core = limb.layer_sections(1);
 
-    assert_eq!(limb.sections()[core.range.end - 1].eta, 0.6);
-    assert!(limb.sections()[core.range.end].eta > 0.6);
+    assert_eq!(limb.sections()[core.end - 1].rel_length, 0.6);
+    assert!(limb.sections()[core.end].rel_length > 0.6);
 }
 
 #[test]
@@ -113,12 +135,12 @@ fn test_nearly_coincident_breakpoints_are_merged() {
 
     let limb = sampled(&model);
 
-    let near: Vec<f64> = limb.sections().iter().map(|s| s.eta).filter(|n| (n - transition).abs() < 1e-9).collect();
+    let near: Vec<f64> = limb.sections().iter().map(|s| s.rel_length).filter(|n| (n - transition).abs() < 1e-9).collect();
     assert_eq!(near.len(), 1, "Expected one section near the transition, got {near:?}");
 
     // And no two sections end up pathologically close anywhere
     for pair in limb.sections().windows(2) {
-        assert!(pair[1].eta - pair[0].eta > 1e-9, "Sections at {} and {} are nearly coincident", pair[0].eta, pair[1].eta);
+        assert!(pair[1].rel_length - pair[0].rel_length > 1e-9, "Sections at {} and {} are nearly coincident", pair[0].rel_length, pair[1].rel_length);
     }
 }
 
@@ -138,14 +160,8 @@ fn test_full_layers_span_all_sections() {
     let limb = sampled(&example_model());
     let all = 0..limb.sections().len();
 
-    for layer in limb.layers() {
-        assert_eq!(layer.range, all, "Layer {} does not span the limb", layer.name);
-    }
-
-    // The outermost layers are the first and last one everywhere
-    for section in 0..limb.sections().len() {
-        assert_eq!(limb.back_layer(section), 0);
-        assert_eq!(limb.belly_layer(section), 2);
+    for (index, layer) in limb.layers().iter().enumerate() {
+        assert_eq!(limb.layer_sections(index), all, "Layer {} does not span the limb", layer.name);
     }
 }
 
@@ -158,17 +174,16 @@ fn test_tapered_layer_extent() {
     let limb = sampled(&model);
     let sections = limb.sections();
 
-    let core = &limb.layers()[1];
-    assert_eq!(core.range.start, 0);
-    assert!(core.range.end < sections.len());
+    let core = limb.layer_sections(1);
+    assert_eq!(core.start, 0);
+    assert!(core.end < sections.len());
 
     // The extent ends exactly at the last control point of the height distribution
-    assert_eq!(sections[core.range.end - 1].eta, 0.6);
+    assert_eq!(sections[core.end - 1].rel_length, 0.6);
 
     // Beyond that the core is gone and the belly layer touches the back layer
-    let beyond = core.range.end;
-    assert_eq!(limb.back_layer(beyond), 0);
-    assert_eq!(limb.belly_layer(beyond), 2);
+    let beyond = core.end;
+    assert!(limb.layer_sections(0).contains(&beyond) && limb.layer_sections(2).contains(&beyond));
     assert_eq!(sections[beyond].boundaries[1], sections[beyond].boundaries[2]);
 }
 
@@ -218,7 +233,7 @@ fn test_boundaries_are_ordered_and_sides_are_symmetric() {
         for pair in section.boundaries.windows(2) {
             let back = pair[0][LEFT];
             let belly = pair[1][LEFT];
-            assert!(belly.y <= back.y + 1e-12, "Boundaries are not ordered at n = {}", section.eta);
+            assert!(belly.y <= back.y + 1e-12, "Boundaries are not ordered at n = {}", section.rel_length);
         }
 
         // The two sides differ only in the sign of their z coordinate
@@ -226,7 +241,7 @@ fn test_boundaries_are_ordered_and_sides_are_symmetric() {
             assert_eq!(boundary[LEFT].x, boundary[RIGHT].x);
             assert_eq!(boundary[LEFT].y, boundary[RIGHT].y);
             assert_eq!(boundary[LEFT].z, -boundary[RIGHT].z);
-            assert!(boundary[LEFT].z > 0.0, "The width vanishes at n = {}", section.eta);
+            assert!(boundary[LEFT].z > 0.0, "The width vanishes at n = {}", section.rel_length);
         }
     }
 }

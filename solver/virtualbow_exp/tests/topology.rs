@@ -167,7 +167,9 @@ fn test_faces_point_out_of_their_layer() {
     // turn with the profile the way the direction through the height does, and so are the
     // caps, which are flat.
     for (name, limb) in limbs() {
-        for layer in limb.layers() {
+        for (index, layer) in limb.layers().iter().enumerate() {
+            let first = limb.layer_sections(index).start;
+
             for &face in &layer.faces {
                 // The vector area of the loop, which points to the side that the loop runs
                 // counterclockwise around
@@ -181,7 +183,7 @@ fn test_faces_point_out_of_their_layer() {
                     Surface::Side { side, .. } => if side == LEFT { area.z } else { -area.z },
                     Surface::Section(section) => {
                         let toward_tip = area.dot(&along(&limb, section));
-                        if section == layer.range.start { -toward_tip } else { toward_tip }
+                        if section == first { -toward_tip } else { toward_tip }
                     }
                     Surface::Boundary(_) => continue,
                 };
@@ -278,7 +280,8 @@ fn test_layers_are_capped_exactly_where_they_do_not_taper() {
                 })
                 .collect();
 
-            let expected: Vec<usize> = [layer.range.start, layer.range.end - 1].into_iter()
+            let extent = limb.layer_sections(index);
+            let expected: Vec<usize> = [extent.start, extent.end - 1].into_iter()
                 .filter(|&section| {
                     let boundaries = &limb.sections()[section].boundaries;
                     boundaries[index] != boundaries[index + 1]
@@ -297,9 +300,9 @@ fn test_coinciding_boundaries_share_their_vertices() {
     // with a vertex on both sides
     let limb = sampled(&crossing_model());
 
-    let section = limb.layers()[1].range.end - 1;
-    assert_eq!(limb.layers()[2].range.end - 1, section, "The two layers do not vanish at the same section");
-    assert_eq!(limb.layers()[3].range.start, section, "The third layer does not appear where the others vanish");
+    let section = limb.layer_sections(1).end - 1;
+    assert_eq!(limb.layer_sections(2).end - 1, section, "The two layers do not vanish at the same section");
+    assert_eq!(limb.layer_sections(3).start, section, "The third layer does not appear where the others vanish");
 
     let mut found: Vec<(usize, usize)> = limb.vertices().iter()
         .filter(|vertex| vertex.section == section)

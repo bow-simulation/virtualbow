@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::BowModel;
-use virtualbow_exp::sampling::{SampledLimbGeometry, LimbSection, LEFT, RIGHT};
+use virtualbow_exp::sampling::{SampledLimbGeometry, Section, LEFT, RIGHT};
 use virtualbow_exp::mesh::{MeshGroup, TriangleMesh, Vertex};
 
 // Deviation of the discretization from the true geometry
@@ -129,15 +129,15 @@ fn test_volumes_agree_with_a_direct_quadrature() {
     for (limb, mesh) in [simple(), tapered()] {
         for (index, (group, layer)) in mesh.groups().iter().zip(limb.layers()).enumerate() {
             // Height times width, and the distance the cross section travels
-            let area = |section: &LimbSection| {
+            let area = |section: &Section| {
                 let boundaries = &section.boundaries;
                 (boundaries[index][LEFT] - boundaries[index + 1][LEFT]).norm()*(boundaries[index][LEFT].z - boundaries[index][RIGHT].z)
             };
-            let centre = |section: &LimbSection| {
+            let centre = |section: &Section| {
                 0.5*(section.boundaries[index][LEFT] + section.boundaries[index + 1][LEFT])
             };
 
-            let quadrature: f64 = limb.sections()[layer.range.clone()].windows(2)
+            let quadrature: f64 = limb.sections()[limb.layer_sections(index)].windows(2)
                 .map(|pair| 0.5*(area(&pair[0]) + area(&pair[1]))*(centre(&pair[1]) - centre(&pair[0])).norm())
                 .sum();
 
@@ -234,7 +234,8 @@ fn test_tapered_layers_are_not_capped() {
     let (limb, mesh) = tapered();
 
     for (index, (group, layer)) in mesh.groups().iter().zip(limb.layers()).enumerate() {
-        for section in [layer.range.start, layer.range.end - 1] {
+        let extent = limb.layer_sections(index);
+        for section in [extent.start, extent.end - 1] {
             // At a taper the two boundaries of the layer meet, so its cross section
             // there is a line rather than a rectangle and carries just two points
             let boundaries = &limb.sections()[section].boundaries;

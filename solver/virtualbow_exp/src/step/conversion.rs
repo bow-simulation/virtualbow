@@ -4,7 +4,7 @@ use std::fmt::{Display, Formatter};
 use virtualbow_num::bspline::{compress_knots, make_interp_spline, SplineError};
 
 use crate::sampling::{EdgeKind, SampledLimbGeometry, Surface, Vector3, Vertex, LEFT, RIGHT};
-use crate::step::writer::{Entity, Logical, SiUnit, Step};
+use super::writer::{Entity, Logical, SiUnit, Step};
 
 // Degree of the curves and surfaces along the length of the limb
 const DEGREE: usize = 3;

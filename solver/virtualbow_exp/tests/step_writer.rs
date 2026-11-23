@@ -1,7 +1,7 @@
 // Checks the STEP writer against expected output. The entity definitions are compared
 // as text, since producing exactly the right text is the entire job of this layer.
 
-use virtualbow_exp::step::writer::{Logical, SiUnit, Step};
+use virtualbow_exp::step::{Logical, SiUnit, Step};
 
 // Builds a Step instance and returns the lines of the resulting file
 fn write(build: impl FnOnce(&mut Step)) -> Vec<String> {

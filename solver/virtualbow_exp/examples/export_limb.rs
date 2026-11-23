@@ -14,7 +14,7 @@ use virtualbow_exp::examples::{simple_limb, tapered_limb};
 use virtualbow_exp::sampling::SampledLimbGeometry;
 use virtualbow_exp::mesh::TriangleMesh;
 use virtualbow_exp::obj;
-use virtualbow_exp::step::limb::convert_to_step;
+use virtualbow_exp::step::convert_to_step;
 use virtualbow_exp::stl;
 
 // Deviation of the discretization from the true geometry

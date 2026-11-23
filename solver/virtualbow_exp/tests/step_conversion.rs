@@ -8,7 +8,7 @@ use nalgebra::Vector3;
 use virtualbow::geometry::LimbGeometry;
 use virtualbow::input::{BowModel, Height, Layer};
 use virtualbow_exp::sampling::SampledLimbGeometry;
-use virtualbow_exp::step::limb::convert_to_step;
+use virtualbow_exp::step::convert_to_step;
 
 // Deviation of the discretization from the true geometry
 const TOLERANCE: f64 = 1e-5;

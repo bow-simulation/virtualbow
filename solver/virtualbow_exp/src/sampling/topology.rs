@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::hash::Hash;
+use std::ops::Range;
 
-use super::{LayerExtent, LEFT, RIGHT};
+use super::{LEFT, RIGHT};
 
 // The topology of the layers, as the builder puts it together from their extents. It becomes
 // part of the sampled limb geometry, which is where it is described and accessed.
@@ -32,9 +33,9 @@ pub struct Edge {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EdgeKind {
-    Rail { boundary: usize, side: usize },   // Along the limb, on a layer boundary on one side
     Width,                                   // Straight across a cross section, from the right side to the left
     Height,                                  // Straight through a layer at a cross section, from its back to its belly
+    Rail { boundary: usize, side: usize },   // Along the limb, from the root toward the tip, on a layer boundary on one side
 }
 
 // The surface that a face lies on.
@@ -56,7 +57,15 @@ pub struct OrientedEdge {
     pub forward: bool,      // Whether the edge rund from start to end or the other way around
 }
 
-// A part of a surface, bounded by a closed loop of edges
+// A part of a surface, bounded by a closed loop of edges.
+//
+// The loop of a face along the limb follows the rail edges on one side of it toward the tip
+// and those on the other side back toward the root, and is closed at either end by a
+// straight edge across the cross section, unless the layer tapers out there. A face on a
+// cross section closes a layer at one end and is bounded by exactly four straight edges.
+//
+// Where two layers touch, each has a face of its own on the interface. The two are twins:
+// on the same surface and bounded by the same edges, with loops that run opposite ways.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Face {
     pub surface: usize,             // Index of the surface the face lies on
@@ -74,6 +83,39 @@ impl Topology {
         }
 
         builder.topology
+    }
+}
+
+// Where a layer begins and ends among the sections, and whether it tapers out there. This
+// is all that building the topology needs to know about a layer, so that it depends on
+// neither the bow model nor the sampled points. Afterwards the tapering shows in whether
+// the layer has a cap at an end.
+pub(super) struct LayerExtent {
+    range: Range<usize>,    // Range of sections that the layer spans
+    tapered_start: bool,    // Whether the start tapers to a height of zero
+    tapered_end: bool,      // Whether the end tapers to a height of zero
+}
+
+impl LayerExtent {
+    pub(super) fn new(range: Range<usize>, tapered_start: bool, tapered_end: bool) -> Self {
+        Self {
+            range,
+            tapered_start,
+            tapered_end,
+        }
+    }
+
+    // Whether the layer inclusively spans the sections from `from` to `to`, counting zero height at taper
+    fn covers(&self, from: usize, to: usize) -> bool {
+        self.range.start <= from && to < self.range.end
+    }
+
+    // Whether the layer has a positive height at the given section, which is not the
+    // case outside of its range and at an end of the range if it tapers out.
+    fn positive_at(&self, section: usize) -> bool {
+        self.range.contains(&section)
+            && !(section == self.range.start && self.tapered_start)
+            && !(section == self.range.end - 1 && self.tapered_end)
     }
 }
 
