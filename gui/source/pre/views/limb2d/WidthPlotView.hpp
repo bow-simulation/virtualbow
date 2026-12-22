@@ -1,15 +1,15 @@
 #pragma once
 #include "pre/widgets/PlotWidget.hpp"
 
-class MainModel;
+class Document;
 class QCPGraph;
 
 class WidthPlotView: public PlotWidget {
 public:
-    WidthPlotView(MainModel* model);
+    WidthPlotView(Document* document);
 
 private:
-    MainModel* model;
+    Document* document;
     QCPGraph* graphLine;
     QCPGraph* graphPoints;
     QCPGraph* graphSelected;

@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class StringModel;
+class Document;
 
 class StringView: public PropertyList
 {
 public:
-    StringView(StringModel* model);
+    StringView(Document* document);
 };

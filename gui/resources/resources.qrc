@@ -13,6 +13,8 @@
         <file>icons/document-open.svg</file>
         <file>icons/document-save-as.svg</file>
         <file>icons/document-save.svg</file>
+        <file>icons/edit-undo.svg</file>
+        <file>icons/edit-redo.svg</file>
         <file>icons/list-add.svg</file>
         <file>icons/logo.svg</file>
         <file>icons/media-jump-to.svg</file>

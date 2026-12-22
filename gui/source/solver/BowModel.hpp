@@ -2,7 +2,6 @@
 #include <nlohmann/json.hpp>
 #include <vector>
 #include <array>
-#include <list>
 #include <variant>
 
 using Points = std::vector<std::array<double, 2>>;
@@ -25,6 +24,7 @@ struct Settings {
     double max_timestep;
     int steps_per_period;
     double dynamic_iteration_tolerance;
+    bool operator==(const Settings&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -44,12 +44,13 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     dynamic_iteration_tolerance
 )
 
-struct FlexibleHandle {};
+struct FlexibleHandle { bool operator==(const FlexibleHandle&) const = default; };
 
 struct RigidHandle {
     double length;
     double angle;
     double pivot;
+    bool operator==(const RigidHandle&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -66,10 +67,12 @@ void from_json(const nlohmann::json& obj, Handle& output);
 
 struct StandardDrawLength {
     double value;
+    bool operator==(const StandardDrawLength&) const = default;
 };
 
 struct AMODrawLength {
     double value;
+    bool operator==(const AMODrawLength&) const = default;
 };
 
 using DrawLength = std::variant<StandardDrawLength, AMODrawLength>;
@@ -80,6 +83,7 @@ void from_json(const nlohmann::json& obj, DrawLength& output);
 struct Draw {
     double brace_height;
     DrawLength draw_length;
+    bool operator==(const Draw&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -88,9 +92,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     draw_length
 )
 
-struct Mass { double value; };
-struct MassPerForce { double value; };
-struct MassPerEnergy { double value; };
+struct Mass { double value; bool operator==(const Mass&) const = default; };
+struct MassPerForce { double value; bool operator==(const MassPerForce&) const = default; };
+struct MassPerEnergy { double value; bool operator==(const MassPerEnergy&) const = default; };
 using ArrowMass = std::variant<Mass, MassPerForce, MassPerEnergy>;
 
 void to_json(nlohmann::json& obj, const ArrowMass& input);
@@ -101,6 +105,7 @@ struct Masses {
     double string_center;
     double string_end;
     double limb_tip;
+    bool operator==(const Masses&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -114,6 +119,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 struct Damping {
     double damping_ratio_limbs;
     double damping_ratio_string;
+    bool operator==(const Damping&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -126,6 +132,7 @@ struct BowString {
     double strand_stiffness;
     double strand_density;
     int num_strands;
+    bool operator==(const BowString&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -137,6 +144,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 
 struct Line {
     double length;
+    bool operator==(const Line&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -147,6 +155,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 struct Arc {
     double length;
     double radius;
+    bool operator==(const Arc&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -159,6 +168,7 @@ struct Spiral {
     double length;
     double radius_start;
     double radius_end;
+    bool operator==(const Spiral&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -170,6 +180,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 
 struct Spline {
     std::vector<std::array<double, 2>> points;
+    bool operator==(const Spline&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -183,7 +194,8 @@ void to_json(nlohmann::json& obj, const ProfileSegment& input);
 void from_json(const nlohmann::json& obj, ProfileSegment& output);
 
 struct Profile {
-    std::list<ProfileSegment> segments;    // List to keep references valid when swapping around elements
+    std::vector<ProfileSegment> segments;
+    bool operator==(const Profile&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -191,12 +203,12 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     segments
 )
 
-struct SectionBack {};
-struct SectionBelly {};
-struct SectionCenter {};
-struct LayerBack { std::string layer; };
-struct LayerBelly { std::string layer; };
-struct LayerCenter { std::string layer; };
+struct SectionBack { bool operator==(const SectionBack&) const = default; };
+struct SectionBelly { bool operator==(const SectionBelly&) const = default; };
+struct SectionCenter { bool operator==(const SectionCenter&) const = default; };
+struct LayerBack { std::string layer; bool operator==(const LayerBack&) const = default; };
+struct LayerBelly { std::string layer; bool operator==(const LayerBelly&) const = default; };
+struct LayerCenter { std::string layer; bool operator==(const LayerCenter&) const = default; };
 using LayerAlignment = std::variant<SectionBack, SectionBelly, SectionCenter, LayerBack, LayerBelly, LayerCenter>;
 
 void to_json(nlohmann::json& obj, const LayerAlignment& input);
@@ -211,6 +223,7 @@ struct Material {
     double tensile_strength;
     double compressive_strength;
     double margin_of_safety;
+    bool operator==(const Material&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -229,6 +242,7 @@ struct Layer {
     std::string name;
     std::string material;
     Height height;
+    bool operator==(const Layer&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -241,8 +255,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 struct Section {
     LayerAlignment alignment;
     Width width;
-    std::list<Material> materials;    // List to keep references valid when swapping around elements
-    std::list<Layer> layers;    // List to keep references valid when swapping around elements
+    std::vector<Material> materials;
+    std::vector<Layer> layers;
+    bool operator==(const Section&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
@@ -271,6 +286,7 @@ struct BowModel {
 
     bool isValidLayerName(const std::string& name) const;
     std::string generateLayerName() const;
+    bool operator==(const BowModel&) const = default;
 };
 
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(

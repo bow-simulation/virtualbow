@@ -1,6 +1,6 @@
 #include "EditDock.hpp"
-#include "pre/models/MainModel.hpp"
-#include "pre/models/MainTreeModel.hpp"
+#include "pre/models/Document.hpp"
+#include "pre/models/TreeModel.hpp"
 #include "pre/views/CommentsView.hpp"
 #include "pre/views/SettingsView.hpp"
 #include "pre/views/HandleView.hpp"
@@ -16,131 +16,87 @@
 #include "pre/views/SpiralView.hpp"
 #include "pre/views/SplineView.hpp"
 #include "pre/widgets/ScrollArea.hpp"
+#include <QItemSelectionModel>
 #include <QTableView>
 
-EditDock::EditDock(MainModel* viewModel)
-    : placeholder(new QTableView())    // Show an empty table view by default
+EditDock::EditDock(Document* document, QItemSelectionModel* selectionModel):
+    document(document),
+    selectionModel(selectionModel),
+    placeholder(new QTableView())    // Show an empty table view by default
 {
     setObjectName("EditDock2");    // Required to save state of main window // TODO: Remove 2 after one release cycle?
     setFeatures(QDockWidget::NoDockWidgetFeatures);
     setWindowTitle("Properties");
 
-    auto selectionModel = viewModel->getModelTreeSelectionModel();
-    QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, [=, this]{
-        QModelIndexList selection = selectionModel->selectedIndexes();
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::COMMENTS) {
-            auto model = viewModel->getCommentsModel();
-            auto editor = new CommentsView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::SETTINGS) {
-            auto model = viewModel->getSettingsModel();
-            auto editor = new SettingsView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::DRAW) {
-            auto model = viewModel->getDrawModel();
-            auto editor = new DrawView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::HANDLE) {
-            auto model = viewModel->getHandleModel();
-            auto editor = new HandleView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::MATERIAL) {
-            auto model = viewModel->getMaterialModel(selection.first().row());
-            auto editor = new MaterialView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::LAYER) {
-            auto model = viewModel->getLayerModel(selection.first().row());
-            auto tableModel = viewModel->getLayerHeightModel(selection.first().row());
-            auto editor = new LayerView(model, tableModel);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::SEGMENT) {
-            auto lineModel = viewModel->getLineModel(selection.first().row());
-            if(lineModel != nullptr) {
-                auto editor = new LineView(lineModel);
-                showEditor(editor);
-                return;
-            }
-
-            auto arcModel = viewModel->getArcModel(selection.first().row());
-            if(arcModel != nullptr) {
-                auto editor = new ArcView(arcModel);
-                showEditor(editor);
-                return;
-            }
-
-            auto spiralModel = viewModel->getSpiralModel(selection.first().row());
-            if(spiralModel != nullptr) {
-                auto editor = new SpiralView(spiralModel);
-                showEditor(editor);
-                return;
-            }
-
-            auto splineModel = viewModel->getSplineModel(selection.first().row());
-            if(splineModel != nullptr) {
-                auto editor = new SplineView(splineModel);
-                showEditor(editor);
-                return;
-            }
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::WIDTH) {
-            auto model = viewModel->getWidthModel();
-            auto editor = new WidthView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::STRING) {
-            auto model = viewModel->getStringModel();
-            auto editor = new StringView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::MASSES) {
-            auto model = viewModel->getMassesModel();
-            auto editor = new MassesView(model);
-            showEditor(editor);
-            return;
-        }
-
-        if(selection.size() == 1 && selection.first().internalId() == ItemType::TOPLEVEL && selection.first().row() == TopLevelItem::DAMPING) {
-            auto model = viewModel->getDampingModel();
-            auto editor = new DampingView(model);
-            showEditor(editor);
-            return;
-        }
-
-        showEditor(nullptr);
-    });
-
+    // Show the editor for the selected item of the model tree.
+    // The editors update themselves on changes of the bow data, so they only need to be replaced when the selection changes
+    // or when items are moved: The selection follows a moved item without a signal, but the editors refer to their item by row.
+    QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, &EditDock::updateEditor);
+    QObject::connect(selectionModel->model(), &QAbstractItemModel::rowsMoved, this, &EditDock::updateEditor);
     showEditor(nullptr);
 }
 
-void EditDock::showEditor(QWidget* editor) {
-    if(editor != nullptr) {
-        setWidget(scrollArea(editor));
+void EditDock::updateEditor() {
+    showEditor(createEditor());
+}
+
+QWidget* EditDock::createEditor() {
+    QModelIndexList selection = selectionModel->selectedIndexes();
+    if(selection.size() != 1 || !document->hasBow()) {
+        return nullptr;
     }
-    else {
-        setWidget(placeholder);
+
+    QModelIndex index = selection.first();
+    int row = index.row();
+
+    switch(index.internalId()) {
+        case ItemType::TOPLEVEL:
+            switch(row) {
+                case TopLevelItem::COMMENTS: return new CommentsView(document);
+                case TopLevelItem::SETTINGS: return new SettingsView(document);
+                case TopLevelItem::HANDLE: return new HandleView(document);
+                case TopLevelItem::DRAW: return new DrawView(document);
+                case TopLevelItem::WIDTH: return new WidthView(document);
+                case TopLevelItem::STRING: return new StringView(document);
+                case TopLevelItem::MASSES: return new MassesView(document);
+                case TopLevelItem::DAMPING: return new DampingView(document);
+                default: return nullptr;
+            }
+
+        case ItemType::MATERIAL:
+            return new MaterialView(document, row);
+
+        case ItemType::LAYER:
+            return new LayerView(document, row);
+
+        case ItemType::SEGMENT: {
+            const ProfileSegment& segment = document->getBow().profile.segments[row];
+            if(std::holds_alternative<Line>(segment)) {
+                return new LineView(document, row);
+            }
+            if(std::holds_alternative<Arc>(segment)) {
+                return new ArcView(document, row);
+            }
+            if(std::holds_alternative<Spiral>(segment)) {
+                return new SpiralView(document, row);
+            }
+            if(std::holds_alternative<Spline>(segment)) {
+                return new SplineView(document, row);
+            }
+            return nullptr;
+        }
+
+        default:
+            return nullptr;
+    }
+}
+
+void EditDock::showEditor(QWidget* editor) {
+    // Replacing the dock's widget doesn't delete the previous one, so that is done here (except for the placeholder).
+    QWidget* previous = widget();
+    setWidget((editor != nullptr) ? scrollArea(editor) : placeholder);
+
+    if(previous != nullptr && previous != placeholder) {
+        previous->deleteLater();
     }
 }

@@ -1,30 +1,23 @@
 #include "HandleView.hpp"
+#include "Bindings.hpp"
 #include "pre/utils/DoubleRange.hpp"
-#include "pre/widgets/DoubleSpinBox.hpp"
-#include "pre/models/HandleModel.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 #include "pre/Language.hpp"
 #include <QComboBox>
-#include <QLabel>
 
-HandleView::HandleView(HandleModel* model) {
-    auto selectionBox = new QComboBox();
-    selectionBox->addItems({"Flexible", "Rigid"});
-    selectionBox->setToolTip(Tooltips::HandleTypeDefinition);
-    selectionBox->setItemData(0, Tooltips::HandleTypeFlexible, Qt::ToolTipRole);
-    selectionBox->setItemData(1, Tooltips::HandleTypeRigid, Qt::ToolTipRole);
+HandleView::HandleView(Document* document) {
+    auto handle = [](auto& bow) { return &bow.handle; };
+    auto rigid = alternative<RigidHandle>(handle);
 
-    auto lengthEdit = new DoubleSpinBox(Quantities::length, DoubleRange::nonNegative(1e-3));
-    lengthEdit->setToolTip(Tooltips::HandleLength);
-    lengthEdit->setValue(0.0);
+    auto selectionBox = createSelectionBox(Tooltips::HandleTypeDefinition, {
+        {"Flexible", Tooltips::HandleTypeFlexible},
+        {"Rigid", Tooltips::HandleTypeRigid}
+    });
 
-    auto angleEdit = new DoubleSpinBox(Quantities::angle, DoubleRange::unrestricted(1e-2));
-    angleEdit->setToolTip(Tooltips::HandleAngle);
-    angleEdit->setValue(0.0);
-
-    auto pivotEdit = new DoubleSpinBox(Quantities::length, DoubleRange::unrestricted(1e-3));
-    pivotEdit->setToolTip(Tooltips::HandlePivot);
-    pivotEdit->setValue(0.0);
+    // The editors keep their values while the handle is flexible, which are used when switching back to rigid
+    auto lengthEdit = doubleEditor(document, field(rigid, &RigidHandle::length), "change handle length", Quantities::length, DoubleRange::nonNegative(1e-3), Tooltips::HandleLength);
+    auto angleEdit = doubleEditor(document, field(rigid, &RigidHandle::angle), "change handle angle", Quantities::angle, DoubleRange::unrestricted(1e-2), Tooltips::HandleAngle);
+    auto pivotEdit = doubleEditor(document, field(rigid, &RigidHandle::pivot), "change handle pivot", Quantities::length, DoubleRange::unrestricted(1e-3), Tooltips::HandlePivot);
 
     addProperty("Type", selectionBox);
     int lengthRow = addProperty("Length", lengthEdit);
@@ -32,64 +25,21 @@ HandleView::HandleView(HandleModel* model) {
     int pivotRow = addProperty("Pivot", pivotEdit);
     addStretch();
 
-    // Sets visibility of the widgets according to selection
-    auto updateVisibility = [=]() {
-        bool visible = selectionBox->currentIndex() != 0;
+    // Show the editors of the rigid handle only if selected
+    auto updateVisibility = [=, this]() {
+        bool visible = selectionBox->currentIndex() == 1;
         setVisible(lengthRow, visible);
         setVisible(angleRow, visible);
         setVisible(pivotRow, visible);
     };
-
-    // Update view according to the data in the model
-    auto updateView = [=]() {
-        // Set selection according to the type of mass definition
-        Handle handle = model->data(model->HANDLE, Qt::DisplayRole).value<Handle>();
-        selectionBox->setCurrentIndex(handle.index());
-
-        if(auto value = std::get_if<FlexibleHandle>(&handle)) {
-            // Do nothing
-        }
-        else if(auto value = std::get_if<RigidHandle>(&handle)) {
-            lengthEdit->setValue(value->length);
-            angleEdit->setValue(value->angle);
-            pivotEdit->setValue(value->pivot);
-        }
-        else {
-            throw std::invalid_argument("Unknown variant");
-        }
-
-        updateVisibility();
-    };
-
-    // Update model according to data in the view
-    auto updateModel = [=]() {
-        switch(selectionBox->currentIndex()) {
-        case 0:
-            model->setData(model->HANDLE, QVariant::fromValue<Handle>(FlexibleHandle{}));
-            break;
-
-        case 1:
-            model->setData(model->HANDLE, QVariant::fromValue<Handle>(RigidHandle{
-                .length = lengthEdit->value(),
-                .angle = angleEdit->value(),
-                .pivot = pivotEdit->value()
-            }));
-            break;
-
-        default:
-            throw std::invalid_argument("Unknown variant");
-        }
-    };
-
-    // Show the correct editors according to the selected definition
     QObject::connect(selectionBox, &QComboBox::currentIndexChanged, this, updateVisibility);
 
-    // Initialize view from model once
-    updateView();
+    bindAlternative(selectionBox, document, handle, "change handle type", [=](int index) -> Handle {
+        if(index == 1) {
+            return RigidHandle{ .length = lengthEdit->value(), .angle = angleEdit->value(), .pivot = pivotEdit->value() };
+        }
+        return FlexibleHandle{};
+    });
 
-    // Keep model up to date on changes
-    QObject::connect(selectionBox, &QComboBox::currentIndexChanged, this, updateModel);
-    QObject::connect(lengthEdit, &DoubleSpinBox::contentModified, this, updateModel);
-    QObject::connect(angleEdit, &DoubleSpinBox::contentModified, this, updateModel);
-    QObject::connect(pivotEdit, &DoubleSpinBox::contentModified, this, updateModel);
+    updateVisibility();
 }

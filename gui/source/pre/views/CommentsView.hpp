@@ -1,10 +1,10 @@
 #pragma once
 #include <QWidget>
 
-class CommentsModel;
+class Document;
 
 class CommentsView: public QWidget
 {
 public:
-    CommentsView(CommentsModel* model);
+    CommentsView(Document* document);
 };

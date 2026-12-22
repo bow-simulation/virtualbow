@@ -1,14 +1,15 @@
 #include "CommentsView.hpp"
-#include "primitive/TextView.hpp"
-#include "pre/models/CommentsModel.hpp"
+#include "Bindings.hpp"
 #include <QVBoxLayout>
 
-CommentsView::CommentsView(CommentsModel* model) {
+CommentsView::CommentsView(Document* document) {
+    auto editor = new CustomTextEdit();
+    editor->setWordWrapMode(QTextOption::NoWrap);
+    editor->setPlaceholderText("Empty");
+    bindText(editor, document, [](auto& bow) { return &bow.comment; }, "change comments");
+
     auto vbox = new QVBoxLayout(this);
     vbox->setContentsMargins(0, 0, 0, 0);
-
-    auto view = new TextView(model, model->COMMENT);
-    vbox->addWidget(view);
-
+    vbox->addWidget(editor);
     setLayout(vbox);
 }

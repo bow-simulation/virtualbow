@@ -5,11 +5,12 @@
 #include <functional>
 
 class QLabel;
-class MainModel;
+class Document;
+class QItemSelectionModel;
 
 class PlotDock: public QDockWidget {
 public:
-    PlotDock(MainModel* model);
+    PlotDock(Document* document, QItemSelectionModel* selectionModel);
 
     void showPlaceholder();
     void showPlot(QPersistentModelIndex index, const std::function<QWidget*()>& create);

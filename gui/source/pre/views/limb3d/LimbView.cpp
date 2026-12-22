@@ -3,7 +3,7 @@
 #include "MaterialLegend.hpp"
 #include "ErrorLabel.hpp"
 #include "OpenGLUtils.hpp"
-#include "pre/models/MainModel.hpp"
+#include "pre/models/Document.hpp"
 #include "pre/Language.hpp"
 #include "solver/BowModel.hpp"
 #include "config.hpp"
@@ -22,8 +22,8 @@
 #include <QPixmap>
 #include <QPainter>
 
-LimbView::LimbView(MainModel* model):
-    model(model),
+LimbView::LimbView(Document* document):
+    document(document),
     materialLegend(new MaterialLegend()),
     background_shader(nullptr),
     model_shader(nullptr)
@@ -123,13 +123,13 @@ LimbView::LimbView(MainModel* model):
     view3D();
 
     // Update on changes to the geometry and once initially
-    QObject::connect(model, &MainModel::geometryChanged, this, &LimbView::updateView);
+    QObject::connect(document, &Document::geometryChanged, this, &LimbView::updateView);
     updateView();
 }
 
 void LimbView::updateView() {
-    if(model->hasError()) {
-        errorLabel->setText(model->getError());
+    if(document->hasError()) {
+        errorLabel->setText(document->getError());
         errorLabel->setVisible(true);
     }
     else {
@@ -137,11 +137,11 @@ void LimbView::updateView() {
         errorLabel->setVisible(false);
     }
 
-    if(model->hasBow()) {
-        materialLegend->setData(model->getBow().section.materials);
+    if(document->hasBow()) {
+        materialLegend->setData(document->getBow().section.materials);
 
-        if(model->hasGeometry()) {
-            LimbMesh mesh(model->getBow(), model->getGeometry());    // TODO: Would be nice if the geometry cold be rendered from only the geometry information
+        if(document->hasGeometry()) {
+            LimbMesh mesh(document->getBow(), document->getGeometry());    // TODO: Would be nice if the geometry cold be rendered from only the geometry information
             limb_right = std::make_unique<Model>(mesh.faces_right);
             limb_left = std::make_unique<Model>(mesh.faces_left);
         }

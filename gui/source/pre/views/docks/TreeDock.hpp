@@ -2,19 +2,23 @@
 #include <QDockWidget>
 #include <QTreeWidgetItem>
 
-class MainModel;
-class MainTreeModel;
+class Document;
+class TreeModel;
 class QTreeView;
 class QToolButton;
 class QAction;
 class QMenu;
+class QItemSelectionModel;
 
 class TreeDock: public QDockWidget {
 public:
-    TreeDock(MainModel* mainModel);
+    TreeDock(Document* document);
+
+    // Selection of the tree items. Other views can follow it to show what belongs to the selected items.
+    QItemSelectionModel* selectionModel() const;
 
 private:
-    MainTreeModel* model;
+    TreeModel* model;
     QTreeView* tree;
 
     QToolButton* buttonAdd;

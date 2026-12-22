@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class HandleModel;
+class Document;
 
 class HandleView: public PropertyList
 {
 public:
-    HandleView(HandleModel* model);
+    HandleView(Document* document);
 };

@@ -59,42 +59,15 @@ add_executable(
     source/pre/Language.hpp
     source/pre/KeyEventFilter.cpp
     source/pre/KeyEventFilter.hpp
-    source/pre/models/ArcModel.cpp
-    source/pre/models/ArcModel.hpp
-    source/pre/models/base/ModelBase.cpp
-    source/pre/models/base/ModelBase.hpp
-    source/pre/models/CommentsModel.cpp
-    source/pre/models/CommentsModel.hpp
-    source/pre/models/DampingModel.cpp
-    source/pre/models/DampingModel.hpp
-    source/pre/models/HandleModel.cpp
-    source/pre/models/HandleModel.hpp
-    source/pre/models/DrawModel.cpp
-    source/pre/models/DrawModel.hpp
-    source/pre/models/LayerModel.cpp
-    source/pre/models/LayerModel.hpp
-    source/pre/models/LayersModel.cpp
-    source/pre/models/LayersModel.hpp
-    source/pre/models/LineModel.cpp
-    source/pre/models/LineModel.hpp
-    source/pre/models/MainModel.cpp
-    source/pre/models/MainModel.hpp
-    source/pre/models/MainTreeModel.cpp
-    source/pre/models/MainTreeModel.hpp
-    source/pre/models/MassesModel.cpp
-    source/pre/models/MassesModel.hpp
-    source/pre/models/MaterialModel.cpp
-    source/pre/models/MaterialModel.hpp
-    source/pre/models/PropertyListModel.cpp
-    source/pre/models/PropertyListModel.hpp
-    source/pre/models/SettingsModel.cpp
-    source/pre/models/SettingsModel.hpp
-    source/pre/models/SpiralModel.cpp
-    source/pre/models/SpiralModel.hpp
-    source/pre/models/StringModel.cpp
-    source/pre/models/StringModel.hpp
+    source/pre/models/Locators.hpp
+    source/pre/models/Document.cpp
+    source/pre/models/Document.hpp
+    source/pre/models/SnapshotCommand.cpp
+    source/pre/models/SnapshotCommand.hpp
     source/pre/models/TableModel.cpp
     source/pre/models/TableModel.hpp
+    source/pre/models/TreeModel.cpp
+    source/pre/models/TreeModel.hpp
     source/pre/models/units/Quantity.cpp
     source/pre/models/units/Quantity.hpp
     source/pre/models/units/Unit.cpp
@@ -161,22 +134,11 @@ add_executable(
     source/pre/views/ArrowMassView.hpp
     source/pre/views/DrawLengthView.cpp
     source/pre/views/DrawLengthView.hpp
+    source/pre/views/Bindings.hpp
     source/pre/views/MaterialView.cpp
     source/pre/views/MaterialView.hpp
-    source/pre/views/primitive/ColorView.cpp
-    source/pre/views/primitive/ColorView.hpp
-    source/pre/views/primitive/DoubleView.cpp
-    source/pre/views/primitive/DoubleView.hpp
-    source/pre/views/primitive/EnumSelectionView.cpp
-    source/pre/views/primitive/EnumSelectionView.hpp
-    source/pre/views/primitive/IntegerView.cpp
-    source/pre/views/primitive/IntegerView.hpp
-    source/pre/views/primitive/StringSelectionView.cpp
-    source/pre/views/primitive/StringSelectionView.hpp
     source/pre/views/primitive/TableView.cpp
     source/pre/views/primitive/TableView.hpp
-    source/pre/views/primitive/TextView.cpp
-    source/pre/views/primitive/TextView.hpp
     source/pre/views/SettingsView.cpp
     source/pre/views/SettingsView.hpp
     source/pre/views/SpiralView.cpp
@@ -187,6 +149,8 @@ add_executable(
     source/pre/views/StringView.hpp
     source/pre/views/WidthView.cpp
     source/pre/views/WidthView.hpp
+    source/pre/widgets/ColorButton.cpp
+    source/pre/widgets/ColorButton.hpp
     source/pre/widgets/CustomTextEdit.cpp
     source/pre/widgets/CustomTextEdit.hpp
     source/pre/widgets/DialogBase.cpp
@@ -229,7 +193,6 @@ add_executable(
     source/post/StressPlot.cpp
     source/post/StressPlot.hpp
     source/pre/Main.cpp
-    source/pre/utils/ListUtils.hpp
     source/pre/utils/Rounding.hpp
     source/pre/utils/Rounding.cpp
 )

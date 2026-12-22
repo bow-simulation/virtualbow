@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class TableModel;
+class Document;
 
 class WidthView: public PropertyList
 {
 public:
-    WidthView(TableModel* model);
+    WidthView(Document* document);
 };

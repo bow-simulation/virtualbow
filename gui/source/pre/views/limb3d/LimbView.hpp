@@ -10,7 +10,7 @@ class MaterialLegend;
 class QOpenGLShaderProgram;
 class QLabel;
 class Model;
-class MainModel;
+class Document;
 
 class LimbView: public QOpenGLWidget, protected QOpenGLExtraFunctions
 {
@@ -37,7 +37,7 @@ private:
     const float ROT_SPEED = 0.15f;
 
 public:
-    LimbView(MainModel* model);
+    LimbView(Document* document);
     void updateView();
     void exportImage();
 
@@ -54,7 +54,7 @@ private:
     void mouseMoveEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent* event) override;
 
-    MainModel* model;
+    Document* document;
     MaterialLegend* materialLegend;
     QLabel* errorLabel;
 

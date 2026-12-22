@@ -1,9 +1,9 @@
 #include "HeightPlotView.hpp"
-#include "pre/models/MainModel.hpp"
+#include "pre/models/Document.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
-HeightPlotView::HeightPlotView(MainModel* model, QPersistentModelIndex index):
-    model(model),
+HeightPlotView::HeightPlotView(Document* document, QPersistentModelIndex index):
+    document(document),
     index(index)
 {
     // Line
@@ -38,7 +38,7 @@ HeightPlotView::HeightPlotView(MainModel* model, QPersistentModelIndex index):
     // Update on unit and geometry changes
     QObject::connect(&Quantities::ratio, &Quantity::unitChanged, this, &HeightPlotView::updatePlot);
     QObject::connect(&Quantities::length, &Quantity::unitChanged, this, &HeightPlotView::updatePlot);
-    QObject::connect(model, &MainModel::geometryChanged, this, &HeightPlotView::updatePlot);
+    QObject::connect(document, &Document::geometryChanged, this, &HeightPlotView::updatePlot);
 
     // Initial update
     updatePlot();
@@ -59,21 +59,26 @@ void HeightPlotView::updatePlot() {
 
     int iLayer = index.row();    // Layer index comes from row of the model index
 
-    if(model->hasGeometry()) {
+    if(document->hasGeometry()) {
         // If the geometry is valid, the x axis shows the length in length units
         xAxis->setLabel("Length " + Quantities::length.getUnit().getLabel());
 
         // Line
-        for(size_t i = 0; i < model->getGeometry().ratio.size(); ++i) {
-            graphLine->addData(
-                Quantities::length.getUnit().fromBase(model->getGeometry().length[i]),
-                Quantities::length.getUnit().fromBase(model->getGeometry().heights[i][iLayer])
-            );
+        // The geometry is recomputed with a delay after changes and might not contain a newly added layer yet.
+        // The line is left out in this case, the plot is updated again when the new geometry is available.
+        for(size_t i = 0; i < document->getGeometry().ratio.size(); ++i) {
+            const auto& heights = document->getGeometry().heights[i];
+            if(iLayer < static_cast<int>(heights.size())) {
+                graphLine->addData(
+                    Quantities::length.getUnit().fromBase(document->getGeometry().length[i]),
+                    Quantities::length.getUnit().fromBase(heights[iLayer])
+                );
+            }
         }
 
         // Points
-        double length = model->getGeometry().length.back();     // Total length for scaling of the control points
-        const Layer& layer = *std::next(model->getBow().section.layers.begin(), iLayer);
+        double length = document->getGeometry().length.back();     // Total length for scaling of the control points
+        const Layer& layer = document->getBow().section.layers[iLayer];
         for(auto& point: layer.height) {
             graphPoints->addData(
                 Quantities::length.getUnit().fromBase(length*point[0]),
@@ -81,12 +86,12 @@ void HeightPlotView::updatePlot() {
             );
         }
     }
-    else if(model->hasBow()) {
+    else if(document->hasBow()) {
         // If the geometry is invalid, the x axis shows the length in relative units, so that the control points can still be shown
         xAxis->setLabel("Length " + Quantities::ratio.getUnit().getLabel());
 
         // Points
-        const Layer& layer = *std::next(model->getBow().section.layers.begin(), iLayer);
+        const Layer& layer = document->getBow().section.layers[iLayer];
         for(auto& point: layer.height) {
             graphPoints->addData(
                 Quantities::ratio.getUnit().fromBase(point[0]),

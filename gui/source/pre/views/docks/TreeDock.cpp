@@ -1,5 +1,6 @@
 #include "TreeDock.hpp"
-#include "pre/models/MainTreeModel.hpp"
+#include "pre/models/Document.hpp"
+#include "pre/models/TreeModel.hpp"
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QToolButton>
@@ -13,10 +14,8 @@
 
 #include <QDebug>
 
-//model->getMainTreeModel(), model->getModelTreeSelectionModel()
-
-TreeDock::TreeDock(MainModel* mainModel)
-    : model(mainModel->getMainTreeModel()),
+TreeDock::TreeDock(Document* document)
+    : model(new TreeModel(document, this)),
       tree(new QTreeView()),
       menuAddMaterial(createMaterialMenu()),
       menuAddLayer(createLayerMenu()),
@@ -27,7 +26,8 @@ TreeDock::TreeDock(MainModel* mainModel)
     this->setWindowTitle("Model");
     this->setWidget(tree);
 
-    auto selectionModel = mainModel->getModelTreeSelectionModel();
+    tree->setModel(model);    // Also creates the selection model of the tree view
+    auto selectionModel = tree->selectionModel();
 
     // Actions that can be triggered by the tool buttons, shortcuts or context menus
 
@@ -82,18 +82,63 @@ TreeDock::TreeDock(MainModel* mainModel)
     hbox->addWidget(buttonUp);
     hbox->addWidget(buttonDown);
 
-    tree->setModel(model);
-    tree->setSelectionModel(selectionModel);
     tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     tree->setContextMenuPolicy(Qt::ActionsContextMenu);
     tree->setLayout(hbox);
     tree->setHeaderHidden(true);
 
     // Update the button states if either the model data/layout or the item selection changed
-    QObject::connect(model, &MainTreeModel::contentModified, this, &TreeDock::updateActions);
+    QObject::connect(model, &TreeModel::contentModified, this, &TreeDock::updateActions);
     QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, &TreeDock::updateActions);
 
+    // Keep the expanded top level items and the selection when the model is reset, e.g. by undo/redo of structural changes.
+    // The selection is cleared before the reset, closing any editors of items that might no longer exist, since the reset itself
+    // would clear it without a selection changed signal. Afterwards it is restored for the items that still exist.
+    // These handlers are connected after setModel(), so the restoring happens after the tree view has reset itself.
+    auto expanded = std::make_shared<QList<int>>();
+    auto selected = std::make_shared<QList<std::pair<int, int>>>();    // Rows of the parent (-1 for top level items) and the item
+    QObject::connect(model, &QAbstractItemModel::modelAboutToBeReset, this, [=, this] {
+        expanded->clear();
+        for(int row = 0; row < model->rowCount(); ++row) {
+            if(tree->isExpanded(model->index(row, 0))) {
+                expanded->append(row);
+            }
+        }
+
+        selected->clear();
+        for(const QModelIndex& index: selectionModel->selectedIndexes()) {
+            selected->append({index.parent().row(), index.row()});
+        }
+        selectionModel->clearSelection();
+    });
+    QObject::connect(model, &QAbstractItemModel::modelReset, this, [=, this] {
+        for(int row: *expanded) {
+            tree->expand(model->index(row, 0));
+        }
+
+        QItemSelection selection;
+        for(auto [parentRow, row]: *selected) {
+            QModelIndex parent = (parentRow >= 0) ? model->index(parentRow, 0) : QModelIndex();
+            if(model->hasIndex(row, 0, parent)) {
+                QModelIndex index = model->index(row, 0, parent);
+                selection.select(index, index);
+            }
+        }
+
+        if(!selection.isEmpty()) {
+            selectionModel->setCurrentIndex(selection.indexes().first(), QItemSelectionModel::NoUpdate);
+            selectionModel->select(selection, QItemSelectionModel::Select);
+        }
+    });
+
+    // A newly opened document starts without selected items
+    QObject::connect(document, &Document::opened, selectionModel, &QItemSelectionModel::clearSelection);
+
     updateActions();
+}
+
+QItemSelectionModel* TreeDock::selectionModel() const {
+    return tree->selectionModel();
 }
 
 QMenu* TreeDock::createMaterialMenu() {

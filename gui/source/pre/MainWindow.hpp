@@ -3,7 +3,7 @@
 #include <QMainWindow>
 
 class RecentFilesMenu;
-class MainModel;
+class Document;
 
 class QLabel;
 
@@ -17,7 +17,7 @@ public:
 private:
     static QString DEFAULT_NAME;
 
-    MainModel* mainModel;
+    Document* document;
     RecentFilesMenu* menuOpenRecent;
 
     void closeEvent(QCloseEvent *event) override;

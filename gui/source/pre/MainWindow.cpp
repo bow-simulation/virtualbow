@@ -8,7 +8,7 @@
 #include "views/docks/EditDock.hpp"
 #include "views/docks/PlotDock.hpp"
 #include "views/limb3d/LimbView.hpp"
-#include "models/MainModel.hpp"
+#include "models/Document.hpp"
 #include "utils/UserSettings.hpp"
 #include "UnitDialog.hpp"
 #include <QMenuBar>
@@ -17,11 +17,12 @@
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QApplication>
+#include <QUndoStack>
 
 QString MainWindow::DEFAULT_NAME = "Unnamed";
 
 MainWindow::MainWindow()
-    : mainModel(new MainModel()),
+    : document(new Document()),
       menuOpenRecent(new RecentFilesMenu(this))
 {
     // Actions for manin menus and toolbar
@@ -71,19 +72,27 @@ MainWindow::MainWindow()
     });
     actionEditUnits->setMenuRole(QAction::NoRole);
 
+    auto actionUndo = document->getUndoStack()->createUndoAction(this, "&Undo");
+    actionUndo->setIcon(QIcon(":/icons/edit-undo.svg"));
+    actionUndo->setShortcuts(QKeySequence::Undo);
+
+    auto actionRedo = document->getUndoStack()->createRedoAction(this, "&Redo");
+    actionRedo->setIcon(QIcon(":/icons/edit-redo.svg"));
+    actionRedo->setShortcuts(QKeySequence::Redo);
+
     // Some actions are only available if a bow model is present
 
-    actionSave->setEnabled(mainModel->hasBow());
-    QObject::connect(mainModel, &MainModel::hasBowModelChanged, actionSave, &QAction::setEnabled);
+    actionSave->setEnabled(document->hasBow());
+    QObject::connect(document, &Document::hasBowChanged, actionSave, &QAction::setEnabled);
 
-    actionSaveAs->setEnabled(mainModel->hasBow());
-    QObject::connect(mainModel, &MainModel::hasBowModelChanged, actionSaveAs, &QAction::setEnabled);
+    actionSaveAs->setEnabled(document->hasBow());
+    QObject::connect(document, &Document::hasBowChanged, actionSaveAs, &QAction::setEnabled);
 
-    actionRunStatics->setEnabled(mainModel->hasBow());
-    QObject::connect(mainModel, &MainModel::hasBowModelChanged, actionRunStatics, &QAction::setEnabled);
+    actionRunStatics->setEnabled(document->hasBow());
+    QObject::connect(document, &Document::hasBowChanged, actionRunStatics, &QAction::setEnabled);
 
-    actionRunDynamics->setEnabled(mainModel->hasBow());
-    QObject::connect(mainModel, &MainModel::hasBowModelChanged, actionRunDynamics, &QAction::setEnabled);
+    actionRunDynamics->setEnabled(document->hasBow());
+    QObject::connect(document, &Document::hasBowChanged, actionRunDynamics, &QAction::setEnabled);
 
     // File menu
     auto menuFile = this->menuBar()->addMenu("&File");
@@ -99,6 +108,11 @@ MainWindow::MainWindow()
     // Recent files menu
     QObject::connect(menuOpenRecent, &RecentFilesMenu::openRecent, this, &MainWindow::openRecent);
     QObject::connect(menuFile, &QMenu::aboutToShow, [&]{ menuOpenRecent->updateActions(); });
+
+    // Edit menu
+    auto menuEdit = this->menuBar()->addMenu("&Edit");
+    menuEdit->addAction(actionUndo);
+    menuEdit->addAction(actionRedo);
 
     // Simulation menu
     auto menuSimulation = this->menuBar()->addMenu("&Simulate");
@@ -120,6 +134,9 @@ MainWindow::MainWindow()
     toolbar->addAction(actionSave);
     toolbar->addAction(actionSaveAs);
     toolbar->addSeparator();
+    toolbar->addAction(actionUndo);
+    toolbar->addAction(actionRedo);
+    toolbar->addSeparator();
     toolbar->addAction(actionRunStatics);
     toolbar->addAction(actionRunDynamics);
 
@@ -132,10 +149,10 @@ MainWindow::MainWindow()
     this->setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     this->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
 
-    auto limbView = new LimbView(mainModel);
-    auto treeDock = new TreeDock(mainModel);
-    auto editDock = new EditDock(mainModel);
-    auto plotDock = new PlotDock(mainModel);
+    auto limbView = new LimbView(document);
+    auto treeDock = new TreeDock(document);
+    auto editDock = new EditDock(document, treeDock->selectionModel());
+    auto plotDock = new PlotDock(document, treeDock->selectionModel());
 
     this->setCentralWidget(limbView);
     this->addDockWidget(Qt::LeftDockWidgetArea, treeDock);
@@ -144,13 +161,13 @@ MainWindow::MainWindow()
 
     // Connect window file path to view model
     this->setWindowFilePath(displayPath());
-    QObject::connect(mainModel, &MainModel::currentFileChanged, this, [&](){
+    QObject::connect(document, &Document::currentFileChanged, this, [&](){
         setWindowFilePath(displayPath());
     });
 
     // Connect modification indicator to view model
-    this->setWindowModified(mainModel->hasUnsavedWork());
-    QObject::connect(mainModel, &MainModel::hasUnsavedWorkChanged, this, &MainWindow::setWindowModified);
+    this->setWindowModified(document->hasUnsavedWork());
+    QObject::connect(document, &Document::hasUnsavedWorkChanged, this, &MainWindow::setWindowModified);
 
     // Main window
     this->setWindowIcon(QIcon(":/icons/logo.svg"));
@@ -162,14 +179,14 @@ MainWindow::MainWindow()
     restoreGeometry(settings.value("MainWindow/geometry").toByteArray());    // TODO: Reenable
 
     // Load unit settings
-    Quantities::loadFromSettings(settings);    // TODO: Move to mainModel?
+    Quantities::loadFromSettings(settings);    // TODO: Move to document?
 }
 
 // Attempts to load the given file
 // Returns true on success and false on failure
 bool MainWindow::loadFromFile(const QString& path) {
     try {
-        mainModel->loadFile(path);        // Load data from path
+        document->loadFile(path);        // Load data from path
         menuOpenRecent->addPath(path);    // Add path to the menu of recently opened files
         return true;
     }
@@ -183,7 +200,7 @@ bool MainWindow::loadFromFile(const QString& path) {
 // Returns true on success and false on failure
 bool MainWindow::saveToFile(const QString& path) {
     try {
-        mainModel->saveFile(path);        // Save data to path
+        document->saveFile(path);        // Save data to path
         menuOpenRecent->addPath(path);    // Add path to the menu of recently used files
         return true;
     }
@@ -213,7 +230,7 @@ void MainWindow::newFile() {
     if(!optionalSaveModifications()) {
         return;
     }
-    mainModel->newFile();
+    document->newFile();
 }
 
 void MainWindow::open() {
@@ -243,7 +260,7 @@ void MainWindow::openRecent(const QString& path) {
 
 bool MainWindow::save() {
     // Retrieve the current file path from the view model
-    QString path = mainModel->currentFile();
+    QString path = document->currentFile();
 
     // If the path is empty, the data isn't associated with a file yet.
     // Let the user pick a location for the file in that case.
@@ -268,12 +285,12 @@ bool MainWindow::saveAs() {
 
 void MainWindow::runSimulation(Mode mode) {
     // Return if there is nothing to simulate
-    if(!mainModel->hasBow()) {
+    if(!document->hasBow()) {
         return;
     }
 
     // Run Simulation, launch Post on results if successful
-    SimulationDialog dialog(this, mainModel->getBow(), mode);
+    SimulationDialog dialog(this, document->getBow(), mode);
     if(dialog.exec() == QDialog::Accepted) {
         auto window = new ResultWindow(this->windowFilePath(), dialog.getResult(), this);
         window->setAttribute(Qt::WA_DeleteOnClose);
@@ -345,11 +362,11 @@ QString MainWindow::showSaveFileDialog() {
 // Filename to display at the top of the window, which is either the actual name of the current file
 // or the default name if no file is loaded
 QString MainWindow::displayPath() {
-    if(!mainModel->currentFile().isEmpty()) {
-        return mainModel->currentFile();
+    if(!document->currentFile().isEmpty()) {
+        return document->currentFile();
     }
 
-    if(mainModel->hasBow()) {
+    if(document->hasBow()) {
         return DEFAULT_NAME;
     }
 

@@ -1,12 +1,12 @@
 #include "ProfilePlotView.hpp"
-#include "pre/models/MainModel.hpp"
+#include "pre/models/Document.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
 // Magic number, determines offset of the curvature outline (fraction of curve length)
 const double CURVATURE_SCALING  = 0.05;
 
-ProfilePlotView::ProfilePlotView(MainModel* model):
-    model(model)
+ProfilePlotView::ProfilePlotView(Document* document):
+    document(document)
 {
     this->setAspectPolicy(PlotWidget::SCALE_Y);
 
@@ -53,7 +53,7 @@ ProfilePlotView::ProfilePlotView(MainModel* model):
 
     // Update on unit and geometry changes
     QObject::connect(&Quantities::length, &Quantity::unitChanged, this, &ProfilePlotView::updatePlot);
-    QObject::connect(model, &MainModel::geometryChanged, this, &ProfilePlotView::updatePlot);
+    QObject::connect(document, &Document::geometryChanged, this, &ProfilePlotView::updatePlot);
 
     // Initial update
     updatePlot();
@@ -68,13 +68,13 @@ void ProfilePlotView::updatePlot() {
     curvatureOutline->data()->clear();
 
 
-    if(model->hasGeometry()) {
-        auto& position = model->getGeometry().position_eval;
-        auto& curvature = model->getGeometry().curvature_eval;
+    if(document->hasGeometry()) {
+        auto& position = document->getGeometry().position_eval;
+        auto& curvature = document->getGeometry().curvature_eval;
 
         // Determine scaling of the curvature outline from curve length and maximum curvature
         double k_max = *std::max_element(curvature.begin(), curvature.end(), [](double a, double b){ return std::abs(a) < std::abs(b); });
-        double scale = (k_max != 0.0) ? CURVATURE_SCALING*model->getGeometry().length.back()/std::abs(k_max) : 0.0;
+        double scale = (k_max != 0.0) ? CURVATURE_SCALING*document->getGeometry().length.back()/std::abs(k_max) : 0.0;
 
         // Plot outline of the curvature curve
         for(size_t i = 0; i < position.size(); ++i) {
@@ -93,7 +93,7 @@ void ProfilePlotView::updatePlot() {
         }
 
         // Plot profile curve
-        for(auto& point: model->getGeometry().position_eval) {
+        for(auto& point: document->getGeometry().position_eval) {
             curveLine->addData(
                 Quantities::length.getUnit().fromBase(point[0]),
                 Quantities::length.getUnit().fromBase(point[1])
@@ -101,7 +101,7 @@ void ProfilePlotView::updatePlot() {
         }
 
         // Plot profile nodes
-        for(auto& point: model->getGeometry().position_control) {
+        for(auto& point: document->getGeometry().position_control) {
             curveNodes->addData(
                 Quantities::length.getUnit().fromBase(point[0]),
                 Quantities::length.getUnit().fromBase(point[1])

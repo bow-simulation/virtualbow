@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class SpiralModel;
+class Document;
 
 class SpiralView: public PropertyList
 {
 public:
-    SpiralView(SpiralModel* model);
+    SpiralView(Document* document, int index);
 };

@@ -1,9 +1,11 @@
 #pragma once
-#include "pre/models/MainModel.hpp"
+#include "pre/models/Document.hpp"
 #include "solver/BowModel.hpp"
 #include "solver/Defaults.hpp"
 #include <QAbstractItemModel>
 #include <QStringList>
+#include <functional>
+#include <optional>
 
 // Types of items in the model tree, exposed via the id's of the model indices
 enum ItemType {
@@ -31,12 +33,14 @@ enum TopLevelItem {
     COUNT = LAST + 1
 };
 
-class MainTreeModel: public QAbstractItemModel {
+// Tree of the bow data's items, used for selecting them and for structural edits (inserting, removing, moving, renaming).
+// Reads the bow data from the main model and performs its edits as undoable modifications.
+// Changes that the tree didn't make itself, like undo/redo or loading a file, reset it.
+class TreeModel: public QAbstractItemModel {
     Q_OBJECT
 
 public:
-    MainTreeModel();
-    void setBowModel(BowModel* bow);
+    TreeModel(Document* document, QObject* parent = nullptr);
 
     bool canInsertMaterial(const QModelIndexList& indexes);
     void insertMaterial(int row);
@@ -52,9 +56,9 @@ public:
 
     bool canRemoveIndexes(QModelIndexList& indexes);
     void removeIndexes(QModelIndexList indexes);
-    void removeMaterial(int row);
-    void removeLayer(int row);
-    void removeSegment(int row);
+    void removeMaterial(int row, const QString& undoText, MergeKey merge);
+    void removeLayer(int row, const QString& undoText, MergeKey merge);
+    void removeSegment(int row, const QString& undoText, MergeKey merge);
 
     bool canMoveIndexesUp(const QModelIndexList& indexes);
     void moveIndexesUp(QModelIndexList indexes);
@@ -62,9 +66,9 @@ public:
     bool canMoveIndexesDown(const QModelIndexList& indexes);
     void moveIndexesDown(QModelIndexList indexes);
 
-    void swapMaterials(int i, int j);
-    void swapLayers(int i, int j);
-    void swapSegments(int i, int j);
+    void swapMaterials(int i, int j, const QString& undoText, MergeKey merge);
+    void swapLayers(int i, int j, const QString& undoText, MergeKey merge);
+    void swapSegments(int i, int j, const QString& undoText, MergeKey merge);
 
     // Abstract method implementations
 
@@ -87,7 +91,17 @@ signals:
     void contentModified();
 
 private:
-    BowModel* bow;
+    Document* document;
+    bool updating;    // Whether the tree is currently modifying the bow data itself
+
+    const BowModel& bow() const;
+
+    // Modifies the bow data in a way that changes the structure of the tree.
+    // The calling method is responsible for notifying the views (beginInsertRows, etc.)
+    void modifyStructure(const QString& undoText, const std::function<void(BowModel&)>& change, MergeKey merge = {});
+
+    // Resets the tree if something that it shows was changed by anything other than the tree itself
+    void onBowChanged(const std::optional<BowModel>& previous);
 
     QString topLevelItemName(int row) const;
     QString topLevelToolTip(int row) const;

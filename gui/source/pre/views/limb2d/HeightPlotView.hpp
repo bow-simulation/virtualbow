@@ -1,15 +1,15 @@
 #pragma once
 #include "pre/widgets/PlotWidget.hpp"
 
-class MainModel;
+class Document;
 class QCPGraph;
 
 class HeightPlotView: public PlotWidget {
 public:
-    HeightPlotView(MainModel* model, QPersistentModelIndex index);
+    HeightPlotView(Document* document, QPersistentModelIndex index);
 
 private:
-    MainModel* model;
+    Document* document;
     QPersistentModelIndex index;
 
     QCPGraph* graphLine;

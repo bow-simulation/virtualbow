@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class DampingModel;
+class Document;
 
 class DampingView: public PropertyList
 {
 public:
-    DampingView(DampingModel* model);
+    DampingView(Document* document);
 };

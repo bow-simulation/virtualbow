@@ -1,9 +1,10 @@
 #pragma once
 #include <QWidget>
 
-class QAbstractItemModel;
+class Document;
 
-class DrawLengthView: public QWidget {
+class DrawLengthView: public QWidget
+{
 public:
-    DrawLengthView(QAbstractItemModel* model, QPersistentModelIndex index);
+    DrawLengthView(Document* document);
 };

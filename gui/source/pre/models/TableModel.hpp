@@ -1,14 +1,21 @@
 #pragma once
-#include "solver/BowModel.hpp"
+#include "pre/models/Locators.hpp"
+#include "pre/models/Document.hpp"
 #include <QAbstractTableModel>
 
 class Quantity;
 
+// Table of x/y points for editing a list of points in the bow data, like the width or a layer's height.
+//
+// The table is an editing buffer: It can contain incomplete rows and keeps the order in which the user entered them.
+// Each edit writes the complete rows (sorted by x, if requested) into the bow data as an undoable modification.
+// The table is reloaded only when the points in the bow data are changed by something else, like undo/redo.
 class TableModel: public QAbstractTableModel {
     Q_OBJECT
 
 public:
-    TableModel(Points& points, const QString& xLabel, const QString& yLabel, const Quantity& xQuantity, const Quantity& yQuantity, bool sorted = false);
+    TableModel(Document* document, Accessor<Points> points, const QString& undoText, const QString& xLabel, const QString& yLabel,
+               const Quantity& xQuantity, const Quantity& yQuantity, bool sorted = false, QObject* parent = nullptr);
 
     // Implementation of QAbstractItemModel
 
@@ -26,17 +33,21 @@ public:
     bool insertRows(int row, int count, const QModelIndex& parent) override;
     bool removeRows(int row, int count, const QModelIndex& parent) override;
 
-signals:
-    void contentModified();
-
 private:
+    Document* document;
+    Accessor<Points> points;
+    QString undoText;
+    MergeKey merge;
+
     QList<QString> columnLabels;
     QList<const Quantity*> columnUnits;
     QMap<QModelIndex, double> entries;
-    Points& points;
     int loadedRows;
     bool sorted;
 
     Points getPoints() const;
     void setPoints(const Points& data);
+
+    void commit();    // Writes the complete rows of the table into the bow data
+    void update();    // Reloads the table if the points in the bow data differ from it
 };

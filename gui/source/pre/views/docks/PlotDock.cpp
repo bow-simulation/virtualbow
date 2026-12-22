@@ -1,6 +1,6 @@
 #include "PlotDock.hpp"
-#include "pre/models/MainModel.hpp"
-#include "pre/models/MainTreeModel.hpp"
+#include "pre/models/Document.hpp"
+#include "pre/models/TreeModel.hpp"
 #include "pre/views/limb2d/WidthPlotView.hpp"
 #include "pre/views/limb2d/HeightPlotView.hpp"
 #include "pre/views/limb2d/ProfilePlotView.hpp"
@@ -19,7 +19,7 @@ public:
     }
 };
 
-PlotDock::PlotDock(MainModel* model) {
+PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel) {
     placeholder = new PlaceholderLabel();
 
     this->setWindowTitle("Graph");
@@ -27,24 +27,23 @@ PlotDock::PlotDock(MainModel* model) {
     this->setFeatures(QDockWidget::NoDockWidgetFeatures);
     this->setWidget(placeholder);
 
-    auto selectionModel = model->getModelTreeSelectionModel();
     QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, [=, this] {
         QModelIndexList selection = selectionModel->selectedIndexes();
         if(selection.size() == 1) {
             QPersistentModelIndex index(selection.first());
 
             if(index.internalId() == ItemType::LAYER) {
-                showPlot(index, [=]{ return new HeightPlotView(model, index); });
+                showPlot(index, [=]{ return new HeightPlotView(document, index); });
                 return;
             }
 
             if(index.internalId() == ItemType::TOPLEVEL && index.row() == TopLevelItem::WIDTH) {
-                showPlot(index, [=]{ return new WidthPlotView(model); });
+                showPlot(index, [=]{ return new WidthPlotView(document); });
                 return;
             }
 
             if((index.internalId() == ItemType::TOPLEVEL && index.row() == TopLevelItem::PROFILE) || index.internalId() == ItemType::SEGMENT) {
-                showPlot(index, [=]{ return new ProfilePlotView(model); });
+                showPlot(index, [=]{ return new ProfilePlotView(document); });
                 return;
             }
         }

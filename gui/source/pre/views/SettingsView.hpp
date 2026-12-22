@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class SettingsModel;
+class Document;
 
 class SettingsView: public PropertyList
 {
 public:
-    SettingsView(SettingsModel* model);
+    SettingsView(Document* document);
 };

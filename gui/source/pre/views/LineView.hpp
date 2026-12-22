@@ -1,10 +1,10 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class LineModel;
+class Document;
 
 class LineView: public PropertyList
 {
 public:
-    LineView(LineModel* model);
+    LineView(Document* document, int index);
 };

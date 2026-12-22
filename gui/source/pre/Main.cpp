@@ -7,11 +7,6 @@
 #include <QApplication>
 #include <QCommandLineParser>
 
-Q_DECLARE_METATYPE(LayerAlignment)
-Q_DECLARE_METATYPE(ArrowMass)
-Q_DECLARE_METATYPE(DrawLength)
-Q_DECLARE_METATYPE(Handle)
-
 int main(int argc, char* argv[]) {
     QApplication::setOrganizationName(Config::ORGANIZATION_NAME);
     QApplication::setOrganizationDomain(Config::ORGANIZATION_DOMAIN);
@@ -19,11 +14,6 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationDisplayName(Config::APPLICATION_DISPLAY_NAME_GUI);
     QApplication::setApplicationVersion(Config::APPLICATION_VERSION);
     QLocale::setDefault(QLocale::C);
-
-    qRegisterMetaType<LayerAlignment>("LayerAlignment");
-    qRegisterMetaType<ArrowMass>("ArrowMass");
-    qRegisterMetaType<DrawLength>("DrawLength");
-    qRegisterMetaType<Handle>("Handle");
 
     QApplication application(argc, argv);
     application.installEventFilter(new KeyEventFilter());

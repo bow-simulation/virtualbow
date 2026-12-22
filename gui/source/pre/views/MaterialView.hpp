@@ -1,10 +1,11 @@
 #pragma once
 #include "pre/widgets/PropertyList.hpp"
 
-class MaterialModel;
+class Document;
 
+// Editor for the material at the given index, bound directly to the bow data of the main model
 class MaterialView: public PropertyList
 {
 public:
-    MaterialView(MaterialModel* model);
+    MaterialView(Document* document, int index);
 };
