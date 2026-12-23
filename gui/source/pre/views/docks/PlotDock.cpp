@@ -19,9 +19,12 @@ public:
     }
 };
 
-PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel) {
-    placeholder = new PlaceholderLabel();
-
+PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel):
+    document(document),
+    placeholder(new PlaceholderLabel()),
+    profilePlot(nullptr),
+    widthPlot(nullptr)
+{
     this->setWindowTitle("Graph");
     this->setObjectName("PlotDock2");    // Required to save state of main window // TODO: Remove 2 after one release cycle?
     this->setFeatures(QDockWidget::NoDockWidgetFeatures);
@@ -30,26 +33,29 @@ PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel) {
     QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, [=, this] {
         QModelIndexList selection = selectionModel->selectedIndexes();
         if(selection.size() == 1) {
-            QPersistentModelIndex index(selection.first());
+            QModelIndex index = selection.first();
 
             if(index.internalId() == ItemType::LAYER) {
-                showPlot(index, [=]{ return new HeightPlotView(document, index); });
+                showLayerPlot(index);
                 return;
             }
 
             if(index.internalId() == ItemType::TOPLEVEL && index.row() == TopLevelItem::WIDTH) {
-                showPlot(index, [=]{ return new WidthPlotView(document); });
+                showWidthPlot();
                 return;
             }
 
             if((index.internalId() == ItemType::TOPLEVEL && index.row() == TopLevelItem::PROFILE) || index.internalId() == ItemType::SEGMENT) {
-                showPlot(index, [=]{ return new ProfilePlotView(document); });
+                showProfilePlot();
                 return;
             }
         }
 
         showPlaceholder();
     });
+
+    // A newly opened document starts with new plots, so that it doesn't show the background images of the previous one
+    QObject::connect(document, &Document::opened, this, &PlotDock::removePlots);
 
     showPlaceholder();
 }
@@ -58,9 +64,28 @@ void PlotDock::showPlaceholder() {
     setWidget(placeholder);
 }
 
-void PlotDock::showPlot(QPersistentModelIndex index, const std::function<QWidget*()>& create) {
+void PlotDock::showProfilePlot() {
+    if(profilePlot == nullptr) {
+        profilePlot = new ProfilePlotView(document);
+    }
+
+    // Nothing to do when switching between the segments of the profile
+    if(widget() != profilePlot) {
+        setWidget(profilePlot);
+    }
+}
+
+void PlotDock::showWidthPlot() {
+    if(widthPlot == nullptr) {
+        widthPlot = new WidthPlotView(document);
+    }
+
+    setWidget(widthPlot);
+}
+
+void PlotDock::showLayerPlot(QPersistentModelIndex index) {
     // Remove invalid model indices and delete their associated plots (for example after model reset)
-    plots.removeIf([](std::pair<QPersistentModelIndex, QWidget*> pair) {
+    layerPlots.removeIf([](std::pair<QPersistentModelIndex, HeightPlotView*> pair) {
         if(!pair.first.isValid()) {
             pair.second->deleteLater();
             return true;
@@ -71,10 +96,29 @@ void PlotDock::showPlot(QPersistentModelIndex index, const std::function<QWidget
     });
 
     // Check if a plot for the model index exists, create a new one if not
-    if(!plots.contains(index)) {
-        plots.insert(index, create());
+    if(!layerPlots.contains(index)) {
+        layerPlots.insert(index, new HeightPlotView(document, index));
     }
 
     // Show plot for model index
-    setWidget(plots[index]);
+    setWidget(layerPlots[index]);
+}
+
+void PlotDock::removePlots() {
+    showPlaceholder();
+
+    if(profilePlot != nullptr) {
+        profilePlot->deleteLater();
+        profilePlot = nullptr;
+    }
+
+    if(widthPlot != nullptr) {
+        widthPlot->deleteLater();
+        widthPlot = nullptr;
+    }
+
+    for(HeightPlotView* plot: layerPlots) {
+        plot->deleteLater();
+    }
+    layerPlots.clear();
 }
