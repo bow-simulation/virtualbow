@@ -42,13 +42,13 @@ TreeDock::TreeDock(Document* document)
     actionMoveUp = new QAction(QIcon(":/icons/list-move-up.svg"), "Move up", tree);
     QObject::connect(actionMoveUp, &QAction::triggered, this, [=, this] {
         QModelIndexList selection = selectionModel->selectedIndexes();
-        model->moveIndexesUp(selection);
+        model->moveIndexes(selection, -1);
     });
 
     actionMoveDown = new QAction(QIcon(":/icons/list-move-down.svg"), "Move down", tree);
     QObject::connect(actionMoveDown, &QAction::triggered, this, [=, this] {
         QModelIndexList selection = selectionModel->selectedIndexes();
-        model->moveIndexesDown(selection);
+        model->moveIndexes(selection, 1);
     });
 
     actionRename = new QAction("Rename...", tree);
@@ -143,51 +143,32 @@ QItemSelectionModel* TreeDock::selectionModel() const {
 
 QMenu* TreeDock::createMaterialMenu() {
     auto menu = new QMenu();
-    menu->addAction(QIcon(":/icons/model-material.svg"), "New Material", this, [=, this]{
-        QModelIndex index = tree->selectionModel()->currentIndex();
-        if(index.internalId() == ItemType::TOPLEVEL) {
-            model->appendMaterial();    // If the top level item is selected, add the new material at the end
-        }
-        else {
-            model->insertMaterial(index.row() + 1);    // If a material is selected, insert the new material below
-        }
-    });
+    menu->addAction(QIcon(":/icons/model-material.svg"), "New Material", this, [=, this]{ model->insertMaterial(insertionRow()); });
 
     return menu;
 }
 
 QMenu* TreeDock::createLayerMenu() {
     auto menu = new QMenu();
-    menu->addAction(QIcon(":/icons/model-layer.svg"), "New Layer", this, [=, this]{
-        QModelIndex index = tree->selectionModel()->currentIndex();
-        if(index.internalId() == ItemType::TOPLEVEL) {
-            model->appendLayer();    // If the top level item is selected, add the new layer at the end
-        }
-        else {
-            model->insertLayer(index.row() + 1);    // If a layer is selected, insert the new layer below
-        }
-    });
+    menu->addAction(QIcon(":/icons/model-layer.svg"), "New Layer", this, [=, this]{ model->insertLayer(insertionRow()); });
 
     return menu;
 }
 
 QMenu* TreeDock::createSegmentMenu() {
-    auto add_segment_of_type = [=, this](SegmentType type) {
-        QModelIndex index = tree->selectionModel()->currentIndex();
-        if(index.internalId() == ItemType::TOPLEVEL) {
-            model->appendSegment(type);    // If the top level item is selected, add the new segment at the end
-        }
-        else {
-            model->insertSegment(index.row() + 1, type);    // If a layer is selected, insert the new segment below
-        }
-    };
-
     auto menu = new QMenu();
-    menu->addAction(QIcon(":/icons/segment-line.svg"), "New Line", this, [=]{ add_segment_of_type(SegmentType::Line); });
-    menu->addAction(QIcon(":/icons/segment-arc.svg"), "New Arc", this, [=]{ add_segment_of_type(SegmentType::Arc); });
-    menu->addAction(QIcon(":/icons/segment-spiral.svg"), "New Spiral", this, [=]{ add_segment_of_type(SegmentType::Spiral); });
-    menu->addAction(QIcon(":/icons/segment-spline.svg"), "New Spline", this, [=]{ add_segment_of_type(SegmentType::Spline); });
+    menu->addAction(QIcon(":/icons/segment-line.svg"), "New Line", this, [=, this]{ model->insertSegment(insertionRow(), SegmentType::Line); });
+    menu->addAction(QIcon(":/icons/segment-arc.svg"), "New Arc", this, [=, this]{ model->insertSegment(insertionRow(), SegmentType::Arc); });
+    menu->addAction(QIcon(":/icons/segment-spiral.svg"), "New Spiral", this, [=, this]{ model->insertSegment(insertionRow(), SegmentType::Spiral); });
+    menu->addAction(QIcon(":/icons/segment-spline.svg"), "New Spline", this, [=, this]{ model->insertSegment(insertionRow(), SegmentType::Spline); });
     return menu;
+}
+
+// Row at which a new item is inserted: Below the selected item, or at the end if its top level item is selected.
+// Items can only be added while a single item is selected, see updateActions().
+int TreeDock::insertionRow() const {
+    QModelIndex index = tree->selectionModel()->selectedIndexes().first();
+    return index.parent().isValid() ? index.row() + 1 : model->rowCount(index);
 }
 
 // Sets the enabled/disabled state of the buttons as well as the drop down menu of the add button according to
@@ -200,31 +181,29 @@ void TreeDock::updateActions() {
         tree->removeAction(action);
     }
 
+    // Something can be added if a single item is selected that either has children or is a child itself
+    QMenu* menuAdd = nullptr;
+    if(selection.size() == 1) {
+        QModelIndex parent = selection.first().parent();
+        int topLevelRow = parent.isValid() ? parent.row() : selection.first().row();
+        switch(topLevelRow) {
+            case TopLevelItem::MATERIALS: menuAdd = menuAddMaterial; break;
+            case TopLevelItem::LAYERS:    menuAdd = menuAddLayer;    break;
+            case TopLevelItem::PROFILE:   menuAdd = menuAddSegment;  break;
+        }
+    }
+
     // If adding something is possible, the add button gets assigned the respective menu with the selection of things to add
     // and the tree view gets assigned the same menu actions in order to show them in its context menu in a flattened way.
-    if(model->canInsertMaterial(selection)) {
-        tree->addActions(menuAddMaterial->actions());
-        buttonAdd->setMenu(menuAddMaterial);
-        buttonAdd->setEnabled(true);
-    }
-    else if(model->canInsertLayer(selection)) {
-        tree->addActions(menuAddLayer->actions());
-        buttonAdd->setMenu(menuAddLayer);
-        buttonAdd->setEnabled(true);
-    }
-    else if(model->canInsertSegment(selection)) {
-        tree->addActions(menuAddSegment->actions());
-        buttonAdd->setMenu(menuAddSegment);
-        buttonAdd->setEnabled(true);
-    }
-    else {
-        buttonAdd->setMenu(nullptr);
-        buttonAdd->setEnabled(false);
+    buttonAdd->setMenu(menuAdd);
+    buttonAdd->setEnabled(menuAdd != nullptr);
+    if(menuAdd != nullptr) {
+        tree->addActions(menuAdd->actions());
     }
 
     // Other actions just get enabled/disbled based on the selection, which also affects all associated buttons and menu items
-    actionMoveUp->setEnabled(model->canMoveIndexesUp(selection));
-    actionMoveDown->setEnabled(model->canMoveIndexesDown(selection));
+    actionMoveUp->setEnabled(model->canMoveIndexes(selection, -1));
+    actionMoveDown->setEnabled(model->canMoveIndexes(selection, 1));
     actionRename->setEnabled(selection.size() == 1 && (selection[0].flags() & Qt::ItemIsEditable));
     actionRemove->setEnabled(model->canRemoveIndexes(selection));
 

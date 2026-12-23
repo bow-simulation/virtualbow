@@ -35,5 +35,6 @@ private:
     QMenu* createLayerMenu();
     QMenu* createSegmentMenu();
 
+    int insertionRow() const;
     void updateActions();
 };

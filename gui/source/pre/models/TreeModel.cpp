@@ -1,7 +1,77 @@
 #include "TreeModel.hpp"
-#include <QModelIndex>
 #include <QIcon>
 #include <algorithm>
+#include <stdexcept>
+
+// What the tree shows for an item
+
+struct ItemInfo {
+    QString name;
+    QString tooltip;
+    QString icon;
+};
+
+static ItemInfo topLevelInfo(int row) {
+    switch(row) {
+        case TopLevelItem::COMMENTS:  return { "Comments",  "Comments about this bow",                      ":/icons/model-comments.svg" };
+        case TopLevelItem::SETTINGS:  return { "Settings",  "Settings for the simulation",                  ":/icons/model-settings.svg" };
+        case TopLevelItem::HANDLE:    return { "Handle",    "Handle geometry",                              ":/icons/model-handle.svg" };
+        case TopLevelItem::DRAW:      return { "Draw",      "Brace height and draw length",                 ":/icons/model-draw.svg" };
+        case TopLevelItem::MATERIALS: return { "Materials", "Materials that can be assigned to the layers", ":/icons/model-materials.svg" };
+        case TopLevelItem::LAYERS:    return { "Layers",    "Layers that make up the bow limbs",            ":/icons/model-layers.svg" };
+        case TopLevelItem::PROFILE:   return { "Profile",   "Initial profile shape of the bow",             ":/icons/model-profile.svg" };
+        case TopLevelItem::WIDTH:     return { "Width",     "Width variation of the limbs",                 ":/icons/model-width.svg" };
+        case TopLevelItem::STRING:    return { "String",    "Properties of the bowstring",                  ":/icons/model-string.svg" };
+        case TopLevelItem::MASSES:    return { "Masses",    "Masses of the arrow and other components",     ":/icons/model-masses.svg" };
+        case TopLevelItem::DAMPING:   return { "Damping",   "Damping properties of limbs and string",       ":/icons/model-damping.svg" };
+        default: throw std::invalid_argument("Unknown top level item");
+    }
+}
+
+static ItemInfo segmentInfo(const Line&)   { return { "Line",   "Line segment defined by a single length",                      ":/icons/segment-line.svg" }; }
+static ItemInfo segmentInfo(const Arc&)    { return { "Arc",    "Arc segment defined by length and radius",                     ":/icons/segment-arc.svg" }; }
+static ItemInfo segmentInfo(const Spiral&) { return { "Spiral", "Spiral segment defined by length, start-radius and end-radius", ":/icons/segment-spiral.svg" }; }
+static ItemInfo segmentInfo(const Spline&) { return { "Spline", "Spline segment defined by a series of control points",         ":/icons/segment-spline.svg" }; }
+
+static ItemInfo itemInfo(const ProfileSegment& segment) {
+    return std::visit([](const auto& segment) { return segmentInfo(segment); }, segment);
+}
+
+static ItemInfo itemInfo(const Material& material) {
+    QString name = QString::fromStdString(material.name);
+    return { name, "User-defined material \"" + name + "\"", ":/icons/model-material.svg" };
+}
+
+static ItemInfo itemInfo(const Layer& layer) {
+    QString name = QString::fromStdString(layer.name);
+    return { name, "User-defined layer \"" + name + "\"", ":/icons/model-layer.svg" };
+}
+
+// Name of an item type as used in the undo texts
+static QString typeName(ItemType type) {
+    switch(type) {
+        case ItemType::MATERIAL: return "material";
+        case ItemType::LAYER:    return "layer";
+        case ItemType::SEGMENT:  return "segment";
+        default: throw std::invalid_argument("Not a child item type");
+    }
+}
+
+// Calls the function with the list of the bow data that contains the items of the given type.
+// This way, everything that works the same for all types only has to be implemented once.
+template<typename Bow, typename Function>
+static auto withItems(Bow& bow, ItemType type, Function function) {
+    switch(type) {
+        case ItemType::MATERIAL: return function(bow.section.materials);
+        case ItemType::LAYER:    return function(bow.section.layers);
+        case ItemType::SEGMENT:  return function(bow.profile.segments);
+        default: throw std::invalid_argument("Not a child item type");
+    }
+}
+
+static ItemType itemType(const QModelIndex& index) {
+    return static_cast<ItemType>(index.internalId());
+}
 
 // Whether two bows look the same in the tree, which shows the names of materials and layers and the types of the segments
 static bool hasSameStructure(const BowModel& a, const BowModel& b) {
@@ -50,25 +120,7 @@ void TreeModel::onBowChanged(const std::optional<BowModel>& previous) {
     }
 }
 
-bool TreeModel::canInsertMaterial(const QModelIndexList& indexes) {
-    if(indexes.size() == 1) {
-        if(indexes[0].internalId() == ItemType::MATERIAL) {
-            return true;    // Single material selected
-        }
-
-        if(indexes[0].internalId() == ItemType::TOPLEVEL && indexes[0].row() == TopLevelItem::MATERIALS) {
-            return true;    // Material category selected
-        }
-    }
-
-    return false;
-}
-
 void TreeModel::insertMaterial(int row) {
-    if(row < 0 || row > bow().section.materials.size()) {
-        throw std::invalid_argument("Invalid material index for insertion");
-    }
-
     Material material {
         .name = bow().generateMaterialName(),
         .color = "#d0b391",
@@ -77,625 +129,223 @@ void TreeModel::insertMaterial(int row) {
         .shear_modulus = 6e9
     };
 
-    QModelIndex parent = createIndex(TopLevelItem::MATERIALS, 0, ItemType::TOPLEVEL);
-    beginInsertRows(parent, row, row);
-
-    modifyStructure("add material", [&](BowModel& bow) {
+    insertItem(ItemType::MATERIAL, row, [&](BowModel& bow) {
         bow.section.materials.insert(bow.section.materials.begin() + row, material);
     });
-
-    endInsertRows();
-}
-
-void TreeModel::appendMaterial() {
-    insertMaterial(bow().section.materials.size());
-}
-
-bool TreeModel::canInsertLayer(const QModelIndexList& indexes) {
-    if(indexes.size() == 1) {
-        if(indexes[0].internalId() == ItemType::LAYER) {
-            return true;    // Single layer selected
-        }
-
-        if(indexes[0].internalId() == ItemType::TOPLEVEL && indexes[0].row() == TopLevelItem::LAYERS) {
-            return true;    // Layer category selected
-        }
-    }
-
-    return false;
 }
 
 void TreeModel::insertLayer(int row) {
-    if(row < 0 || row > bow().section.layers.size()) {
-        throw std::invalid_argument("Invalid layer index for insertion");
-    }
-
     Layer layer {
         .name = bow().generateLayerName(),
         .material = bow().section.materials.empty() ? "" : bow().section.materials.front().name,
         .height = {{0.0, 0.01}, {1.0, 0.01}}
     };
 
-    QModelIndex parent = createIndex(TopLevelItem::LAYERS, 0, ItemType::TOPLEVEL);
-    beginInsertRows(parent, row, row);
-
-    modifyStructure("add layer", [&](BowModel& bow) {
+    insertItem(ItemType::LAYER, row, [&](BowModel& bow) {
         bow.section.layers.insert(bow.section.layers.begin() + row, layer);
     });
-
-    endInsertRows();
-}
-
-void TreeModel::appendLayer() {
-    insertLayer(bow().section.layers.size());
-}
-
-bool TreeModel::canInsertSegment(const QModelIndexList& indexes) {
-    if(indexes.size() == 1) {
-        if(indexes[0].internalId() == ItemType::SEGMENT) {
-            return true;    // Single segment selected
-        }
-
-        if(indexes[0].internalId() == ItemType::TOPLEVEL && indexes[0].row() == TopLevelItem::PROFILE) {
-            return true;    // Profile category selected
-        }
-    }
-
-    return false;
 }
 
 void TreeModel::insertSegment(int row, SegmentType type) {
-    if(row < 0 || row > bow().profile.segments.size()) {
-        throw std::invalid_argument("Invalid segment index for insertion");
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::PROFILE, 0, ItemType::TOPLEVEL);
-    beginInsertRows(parent, row, row);
-
-    modifyStructure("add segment", [&](BowModel& bow) {
+    insertItem(ItemType::SEGMENT, row, [&](BowModel& bow) {
         bow.profile.segments.insert(bow.profile.segments.begin() + row, createDefaultSegment(type));
     });
-
-    endInsertRows();
-}
-
-void TreeModel::appendSegment(SegmentType type) {
-    insertSegment(bow().profile.segments.size(), type);
 }
 
 // Indexes as a whole can be removed if none of them refers to a top-level item
-bool TreeModel::canRemoveIndexes(QModelIndexList& indexes) {
-    for(QModelIndex index: indexes) {
-        if(index.internalId() == ItemType::TOPLEVEL) {
-            return false;
-        }
-    }
-
-    return true;
+bool TreeModel::canRemoveIndexes(const QModelIndexList& indexes) const {
+    return std::ranges::none_of(indexes, [](const QModelIndex& index) {
+        return itemType(index) == ItemType::TOPLEVEL;
+    });
 }
 
 void TreeModel::removeIndexes(QModelIndexList indexes) {
-    // Sort in reverse order by row  because the ones further down need to be deleted first
-    std::sort(indexes.begin(), indexes.end(), [](const auto& lhs, const auto& rhs){
-        return lhs.row() > rhs.row();
-    });
+    // Sort in reverse order by row, because the ones further down need to be removed first
+    std::ranges::sort(indexes, std::ranges::greater(), &QModelIndex::row);
 
     // Removing several items is a single undo step
-    bool several = indexes.size() > 1;
     MergeKey merge{ .group = MergeKey::newGroup(), .windowMs = 0 };
 
-    for(QModelIndex index: indexes) {
-        switch(index.internalId()) {
-        case ItemType::MATERIAL:
-            removeMaterial(index.row(), several ? "remove items" : "remove material", merge);
-            break;
-        case ItemType::LAYER:
-            removeLayer(index.row(), several ? "remove items" : "remove layer", merge);
-            break;
-        case ItemType::SEGMENT:
-            removeSegment(index.row(), several ? "remove items" : "remove segment", merge);
-            break;
-        }
+    for(const QModelIndex& index: indexes) {
+        QString name = (indexes.size() > 1) ? "items" : typeName(itemType(index));
+        removeItem(itemType(index), index.row(), "remove " + name, merge);
     }
 }
 
-void TreeModel::removeMaterial(int row, const QString& undoText, MergeKey merge) {
-    if(row < 0 || row >= bow().section.materials.size()) {
-        throw std::invalid_argument("Invalid material index for removal");
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::MATERIALS, 0, ItemType::TOPLEVEL);
-    beginRemoveRows(parent, row, row);
-
-    // Remove material
-    // Layers that refer to the material will become invalid
-    modifyStructure(undoText, [&](BowModel& bow) {
-        bow.section.materials.erase(bow.section.materials.begin() + row);
-    }, merge);
-
-    endRemoveRows();
-}
-
-void TreeModel::removeLayer(int row, const QString& undoText, MergeKey merge) {
-    if(row < 0 || row >= bow().section.layers.size()) {
-        throw std::invalid_argument("Invalid layer index for removal");
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::LAYERS, 0, ItemType::TOPLEVEL);
-    beginRemoveRows(parent, row, row);
-
-    // Remove layer
-    // Bow will become invalid when the last layer is removed
-    modifyStructure(undoText, [&](BowModel& bow) {
-        bow.section.layers.erase(bow.section.layers.begin() + row);
-    }, merge);
-
-    endRemoveRows();
-}
-
-void TreeModel::removeSegment(int row, const QString& undoText, MergeKey merge) {
-    if(row < 0 || row >= bow().profile.segments.size()) {
-        throw std::invalid_argument("Invalid segment index for removal");
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::PROFILE, 0, ItemType::TOPLEVEL);
-    beginRemoveRows(parent, row, row);
-
-    // Remove segment
-    // Bow will become invalis when the last segment is removed
-    modifyStructure(undoText, [&](BowModel& bow) {
-        bow.profile.segments.erase(bow.profile.segments.begin() + row);
-    }, merge);
-
-    endRemoveRows();
-}
-
-// Indexes can be moved up if one or more sub-level items of the same category are selected and the first row is unselected
-bool TreeModel::canMoveIndexesUp(const QModelIndexList& indexes) {
-    // Can't move empty selection or one that starts with a top-level item
-    if(indexes.isEmpty() || indexes.front().internalId() == ItemType::TOPLEVEL) {
-        return false;
-    }
-
-    // First item is not top-level => check if other items are of the same sub-level type
-    for(int i = 1; i < indexes.size(); ++i) {
-        if(indexes[i].internalId() != indexes[0].internalId()) {
-            return false;
-        }
-    }
-
-    // Verify that the first row is not contained in the indexes
-    for(QModelIndex index: indexes) {
-        if(index.row() == 0) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-// Indexes can be moved down if one or more sub-level items of the same category are selected and the last row is unselected
-bool TreeModel::canMoveIndexesDown(const QModelIndexList& indexes) {
-    // Can't move empty selection or one that starts with a top-level item
-    if(indexes.isEmpty() || indexes.front().internalId() == ItemType::TOPLEVEL) {
-        return false;
-    }
-
-    // First item is not top-level => check if other items are of the same sub-level type
-    for(int i = 1; i < indexes.size(); ++i) {
-        if(indexes[i].internalId() != indexes[0].internalId()) {
-            return false;
-        }
-    }
-
-    // Last row index of the parent node
-    QModelIndex parent = indexes.first().parent();
-    int lastIndex = rowCount(parent) - 1;
-
-    // Verify that the last row is not contained in the indexes
-    for(QModelIndex index: indexes) {
-        if(index.row() == lastIndex) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-void TreeModel::moveIndexesUp(QModelIndexList indexes) {
-    // Sort the indexes by row because the order of swapping makes a difference
-    std::sort(indexes.begin(), indexes.end(), [](const auto& lhs, const auto& rhs){
-        return lhs.row() < rhs.row();
+// Indexes can be moved if they are sub-level items of the same category and none of them is already at the end of the list
+bool TreeModel::canMoveIndexes(const QModelIndexList& indexes, int offset) const {
+    return !indexes.isEmpty() && std::ranges::all_of(indexes, [&](const QModelIndex& index) {
+        return itemType(index) != ItemType::TOPLEVEL
+            && itemType(index) == itemType(indexes.first())
+            && index.siblingAtRow(index.row() + offset).isValid();
     });
+}
+
+void TreeModel::moveIndexes(QModelIndexList indexes, int offset) {
+    // Sort by row, because the first item in the direction of the movement needs to be moved first to make room for the others
+    std::ranges::sort(indexes, std::ranges::less(), &QModelIndex::row);
+    if(offset > 0) {
+        std::ranges::reverse(indexes);
+    }
 
     // Moving several items is a single undo step
-    bool several = indexes.size() > 1;
     MergeKey merge{ .group = MergeKey::newGroup(), .windowMs = 0 };
 
-    // Swap the item at each index with the one before it
-    for(QModelIndex index: indexes) {
-        switch(index.internalId()) {
-        case ItemType::MATERIAL:
-            swapMaterials(index.row(), index.row() - 1, several ? "move items" : "move material", merge);
-            break;
-        case ItemType::LAYER:
-            swapLayers(index.row(), index.row() - 1, several ? "move items" : "move layer", merge);
-            break;
-        case ItemType::SEGMENT:
-            swapSegments(index.row(), index.row() - 1, several ? "move items" : "move segment", merge);
-            break;
-        }
+    for(const QModelIndex& index: indexes) {
+        QString name = (indexes.size() > 1) ? "items" : typeName(itemType(index));
+        moveItem(itemType(index), index.row(), offset, "move " + name, merge);
     }
 }
 
-void TreeModel::moveIndexesDown(QModelIndexList indexes) {
-    // Sort in reverse order by row  because the order of swapping makes a difference
-    std::sort(indexes.begin(), indexes.end(), [](const auto& lhs, const auto& rhs){
-        return lhs.row() > rhs.row();
-    });
-
-    // Moving several items is a single undo step
-    bool several = indexes.size() > 1;
-    MergeKey merge{ .group = MergeKey::newGroup(), .windowMs = 0 };
-
-    // Swap the item at each index with the one after it
-    for(QModelIndex index: indexes) {
-        switch(index.internalId()) {
-        case ItemType::MATERIAL:
-            swapMaterials(index.row(), index.row() + 1, several ? "move items" : "move material", merge);
-            break;
-        case ItemType::LAYER:
-            swapLayers(index.row(), index.row() + 1, several ? "move items" : "move layer", merge);
-            break;
-        case ItemType::SEGMENT:
-            swapSegments(index.row(), index.row() + 1, several ? "move items" : "move segment", merge);
-            break;
-        }
+void TreeModel::insertItem(ItemType type, int row, const std::function<void(BowModel&)>& insert) {
+    QModelIndex parent = index(type, 0);
+    if(row < 0 || row > rowCount(parent)) {
+        throw std::invalid_argument("Invalid row for insertion");
     }
+
+    beginInsertRows(parent, row, row);
+    modifyStructure("add " + typeName(type), insert);
+    endInsertRows();
 }
 
-void TreeModel::swapMaterials(int i, int j, const QString& undoText, MergeKey merge) {
-    if(i == j || i < 0 || j < 0 ||  i >= bow().section.materials.size() || j >= bow().section.materials.size()) {
-        throw std::invalid_argument("Invalid material indices for swapping");
+// Removing an item can make the bow invalid, for example if it is the last layer or a material that is still used
+void TreeModel::removeItem(ItemType type, int row, const QString& undoText, MergeKey merge) {
+    QModelIndex parent = index(type, 0);
+    if(!hasIndex(row, 0, parent)) {
+        throw std::invalid_argument("Invalid row for removal");
     }
 
-    // Indices must be in ascending order
-    if(i > j) {
-        std::swap(i, j);
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::MATERIALS, 0, ItemType::TOPLEVEL);
-    beginMoveRows(parent, i, i, parent, j);
-    beginMoveRows(parent, j, j, parent, i);
-
-    // Swap the two materials
-    // Layers that refer to the materials stay valid since they refer to them by name
+    beginRemoveRows(parent, row, row);
     modifyStructure(undoText, [&](BowModel& bow) {
-        std::swap(bow.section.materials[i], bow.section.materials[j]);
+        withItems(bow, type, [&](auto& items) { items.erase(items.begin() + row); });
     }, merge);
+    endRemoveRows();
+}
 
+// Moves an item by one row, i.e. swaps it with its neighbour
+void TreeModel::moveItem(ItemType type, int row, int offset, const QString& undoText, MergeKey merge) {
+    QModelIndex parent = index(type, 0);
+    int target = row + offset;
+    if(std::abs(offset) != 1 || !hasIndex(row, 0, parent) || !hasIndex(target, 0, parent)) {
+        throw std::invalid_argument("Invalid row or offset for moving");
+    }
+
+    // Qt expects the row in front of which the item is placed, which is one further when moving down
+    beginMoveRows(parent, row, row, parent, (offset > 0) ? target + 1 : target);
+    modifyStructure(undoText, [&](BowModel& bow) {
+        withItems(bow, type, [&](auto& items) { std::swap(items[row], items[target]); });
+    }, merge);
     endMoveRows();
 }
 
-void TreeModel::swapLayers(int i, int j, const QString& undoText, MergeKey merge) {
-    if(i == j || i < 0 || j < 0 || i >= bow().section.layers.size() || j >= bow().section.layers.size()) {
-        throw std::invalid_argument("Invalid layer indices for swapping");
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::LAYERS, 0, ItemType::TOPLEVEL);
-    beginMoveRows(parent, i, i, parent, j);
-    beginMoveRows(parent, j, j, parent, i);
-
-    // Swap the two layers
-    modifyStructure(undoText, [&](BowModel& bow) {
-        std::swap(bow.section.layers[i], bow.section.layers[j]);
-    }, merge);
-
-    endMoveRows();
-}
-
-void TreeModel::swapSegments(int i, int j, const QString& undoText, MergeKey merge) {
-    if(i == j || i < 0 || j < 0 || i >= bow().profile.segments.size() || j >= bow().profile.segments.size()) {
-        throw std::invalid_argument("Invalid segment indices for swapping");
-    }
-
-    QModelIndex parent = createIndex(TopLevelItem::PROFILE, 0, ItemType::TOPLEVEL);
-    beginMoveRows(parent, i, i, parent, j);
-    beginMoveRows(parent, j, j, parent, i);
-
-    // Swap the two segments
-    modifyStructure(undoText, [&](BowModel& bow) {
-        std::swap(bow.profile.segments[i], bow.profile.segments[j]);
-    }, merge);
-
-    endMoveRows();
-}
-
-QModelIndex TreeModel::index(int row, int column, const QModelIndex &parent) const {
-    // We only are about the first and only column
-    if(column != 0) {
+QModelIndex TreeModel::index(int row, int column, const QModelIndex& parent) const {
+    if(!hasIndex(row, column, parent)) {
         return QModelIndex();
     }
 
-    // If the parent is invalid we are at the top level. Return a model index of type "top level" if the row and column is also in a valid range.
-    if(!parent.isValid()) {
-        return createIndex(row, column, ItemType::TOPLEVEL);
-    }
-
-    // If the parent is valid, we are at a leaf node if the parent row is associated with a top level item that can have children.
-    if(parent.isValid()) {
-        switch(parent.row()) {
-            case TopLevelItem::MATERIALS: return createIndex(row, column, ItemType::MATERIAL);
-            case TopLevelItem::LAYERS: return createIndex(row, column, ItemType::LAYER);
-            case TopLevelItem::PROFILE: return createIndex(row, column, ItemType::SEGMENT);
-        }
-    }
-
-    return QModelIndex();
+    // The type of a child item is the row of its parent
+    return createIndex(row, column, parent.isValid() ? parent.row() : ItemType::TOPLEVEL);
 }
 
-QModelIndex TreeModel::parent(const QModelIndex &index) const {
-    // Invalid index is the root item and has no parent
-    if(!index.isValid()) {
+QModelIndex TreeModel::parent(const QModelIndex& index) const {
+    if(!index.isValid() || itemType(index) == ItemType::TOPLEVEL) {
         return QModelIndex();
     }
 
-    // Top-level nodes have invalid root node as parent
-    if(index.internalId() == ItemType::TOPLEVEL) {
-        return QModelIndex();
-    }
-
-    // Other nodes have their associated top-level node as parent
-    switch(index.internalId()) {
-        case ItemType::MATERIAL: return createIndex(TopLevelItem::MATERIALS, 0, ItemType::TOPLEVEL);
-        case ItemType::LAYER: return createIndex(TopLevelItem::LAYERS, 0, ItemType::TOPLEVEL);
-        case ItemType::SEGMENT: return createIndex(TopLevelItem::PROFILE, 0, ItemType::TOPLEVEL);
-    }
-
-    return QModelIndex();  // Should not happen
+    // The type of a child item is the row of its parent
+    return createIndex(itemType(index), 0, ItemType::TOPLEVEL);
 }
 
-int TreeModel::rowCount(const QModelIndex &parent) const {
-    // No rows if no bow model is assigned
+int TreeModel::rowCount(const QModelIndex& parent) const {
+    // No rows if there is no bow
     if(!document->hasBow()) {
         return 0;
     }
 
-    // If the parent is invalid, we are at root which has as many rows as there are top-level items
+    // An invalid parent is the root of the tree
     if(!parent.isValid()) {
         return TopLevelItem::COUNT;
     }
 
-    // Otherwise check if the parent is a top-level item and determine the number of child nodes accordingly
-    if(parent.internalId() == ItemType::TOPLEVEL) {
+    // Only some of the top level items have children
+    if(itemType(parent) == ItemType::TOPLEVEL) {
         switch(parent.row()) {
-            case TopLevelItem::MATERIALS: return bow().section.materials.size();
-            case TopLevelItem::LAYERS: return bow().section.layers.size();
-            case TopLevelItem::PROFILE: return bow().profile.segments.size();
+            case TopLevelItem::MATERIALS:
+            case TopLevelItem::LAYERS:
+            case TopLevelItem::PROFILE:
+                return withItems(bow(), static_cast<ItemType>(parent.row()), [](auto& items) { return static_cast<int>(items.size()); });
         }
     }
 
-    return 0;    // Everything else has no children
+    return 0;
 }
 
-int TreeModel::columnCount(const QModelIndex &parent) const {
+int TreeModel::columnCount(const QModelIndex& parent) const {
     return 1;
 }
 
-
-Qt::ItemFlags TreeModel::flags(const QModelIndex &index) const {
-    // Get default flags of the parent implementation
+Qt::ItemFlags TreeModel::flags(const QModelIndex& index) const {
     Qt::ItemFlags flags = QAbstractItemModel::flags(index);
 
-    // In case of materials and layers, add the editable flag
-    if(index.internalId() == ItemType::MATERIAL || index.internalId() == ItemType::LAYER) {
+    // Materials and layers can be renamed
+    if(itemType(index) == ItemType::MATERIAL || itemType(index) == ItemType::LAYER) {
         flags |= Qt::ItemIsEditable;
     }
 
     return flags;
 }
 
-QVariant TreeModel::data(const QModelIndex &index, int role) const {
-    // No data if no bow model is assigned
-    if(!document->hasBow()) {
+QVariant TreeModel::data(const QModelIndex& index, int role) const {
+    if(!index.isValid() || !document->hasBow()) {
         return QVariant();
     }
 
-    // If the parent is invalid, we are at the top level
-    if(!index.parent().isValid()) {
-        switch(role) {
-            case Qt::DisplayRole: return topLevelItemName(index.row());
-            case Qt::ToolTipRole: return topLevelToolTip(index.row());
-            case Qt::DecorationRole: return topLevelItemIcon(index.row());
-            default: return QVariant();
-        }
-    }
+    ItemType type = itemType(index);
+    int row = index.row();
 
-    if(index.parent().row() == TopLevelItem::MATERIALS) {
-        auto& material = bow().section.materials[index.row()];
-        switch(role) {
-            case Qt::DisplayRole: case Qt::EditRole: return QString::fromStdString(material.name);
-            case Qt::ToolTipRole: return "User-defined material \"" + QString::fromStdString(material.name) + "\"";
-            case Qt::DecorationRole: return QIcon(":/icons/model-material.svg");
-            default: return QVariant();
-        }
-    }
+    ItemInfo info = (type == ItemType::TOPLEVEL)
+        ? topLevelInfo(row)
+        : withItems(bow(), type, [&](auto& items) { return itemInfo(items[row]); });
 
-    if(index.parent().row() == TopLevelItem::LAYERS) {
-        auto& layer = bow().section.layers[index.row()];
-        switch(role) {
-            case Qt::DisplayRole: case Qt::EditRole: return QString::fromStdString(layer.name);
-            case Qt::ToolTipRole: return "User-defined layer \"" + QString::fromStdString(layer.name) + "\"";
-            case Qt::DecorationRole: return QIcon(":/icons/model-layer.svg");
-            default: return QVariant();
-        }
+    switch(role) {
+        case Qt::DisplayRole:    return (type == ItemType::SEGMENT) ? QString::number(row) + ": " + info.name : info.name;
+        case Qt::EditRole:       return (flags(index) & Qt::ItemIsEditable) ? info.name : QVariant();
+        case Qt::ToolTipRole:    return info.tooltip;
+        case Qt::DecorationRole: return QIcon(info.icon);
+        default:                 return QVariant();
     }
-
-    if(index.parent().row() == TopLevelItem::PROFILE) {
-        switch(role) {
-            case Qt::DisplayRole: return QString::number(index.row()) + ": " + segmentName(index.row());
-            case Qt::ToolTipRole: return segmentTooltip(index.row());
-            case Qt::DecorationRole: return segmentIcon(index.row());
-            default: return QVariant();
-        }
-    }
-
-    return QVariant();
 }
 
-bool TreeModel::setData(const QModelIndex &index, const QVariant &value, int role) {
+// Renames a material or layer
+bool TreeModel::setData(const QModelIndex& index, const QVariant& value, int role) {
     if(role != Qt::EditRole) {
         return false;
     }
 
-    // Set material name
-    if(index.internalId() == ItemType::MATERIAL) {
-        std::string newName = value.toString().toStdString();
-        if(!bow().isValidMaterialName(newName)) {
-            return false;
-        }
+    std::string name = value.toString().toStdString();
+    int row = index.row();
 
-        // Rename material and change the name also in layers that use the material
+    if(itemType(index) == ItemType::MATERIAL && bow().isValidMaterialName(name)) {
+        // Also change the name in the layers that use the material
         modifyStructure("rename material", [&](BowModel& bow) {
-            Material& material = bow.section.materials[index.row()];
-            std::string oldName = material.name;
-            material.name = newName;
-
-            for(auto& layer: bow.section.layers) {
-                if(layer.material == oldName) {
-                    layer.material = newName;
+            Material& material = bow.section.materials[row];
+            for(Layer& layer: bow.section.layers) {
+                if(layer.material == material.name) {
+                    layer.material = name;
                 }
             }
+            material.name = name;
         });
-
-        emit dataChanged(index, index);
-        return true;
     }
-
-    // Set layer name
-    if(index.internalId() == ItemType::LAYER) {
-        std::string name = value.toString().toStdString();
-        if(!bow().isValidLayerName(name)) {
-            return false;
-        }
-
+    else if(itemType(index) == ItemType::LAYER && bow().isValidLayerName(name)) {
         modifyStructure("rename layer", [&](BowModel& bow) {
-            bow.section.layers[index.row()].name = name;
+            bow.section.layers[row].name = name;
         });
-        emit dataChanged(index, index);
-        return true;
+    }
+    else {
+        return false;
     }
 
-    return false;
+    emit dataChanged(index, index);
+    return true;
 }
-
-QString TreeModel::topLevelItemName(int row) const {
-    switch(row) {
-        case TopLevelItem::COMMENTS: return "Comments";
-        case TopLevelItem::SETTINGS: return "Settings";
-        case TopLevelItem::DRAW: return "Draw";
-        case TopLevelItem::HANDLE: return "Handle";
-        case TopLevelItem::MATERIALS: return "Materials";
-        case TopLevelItem::LAYERS: return "Layers";
-        case TopLevelItem::PROFILE: return "Profile";
-        case TopLevelItem::WIDTH: return "Width";
-        case TopLevelItem::STRING: return "String";
-        case TopLevelItem::MASSES: return "Masses";
-        case TopLevelItem::DAMPING: return "Damping";
-        default: throw std::invalid_argument("Unknown enum variant");
-    }
-}
-
-QString TreeModel::topLevelToolTip(int row) const {
-    switch(row) {
-        case TopLevelItem::COMMENTS: return "Comments about this bow";
-        case TopLevelItem::SETTINGS: return "Settings for the simulation";
-        case TopLevelItem::DRAW: return "Brace height and draw length";
-        case TopLevelItem::HANDLE: return "Handle geometry";
-        case TopLevelItem::MATERIALS: return "Materials that can be assigned to the layers";
-        case TopLevelItem::LAYERS: return "Layers that make up the bow limbs";
-        case TopLevelItem::PROFILE: return "Initial profile shape of the bow";
-        case TopLevelItem::WIDTH: return "Width variation of the limbs";
-        case TopLevelItem::STRING: return "Properties of the bowstring";
-        case TopLevelItem::MASSES: return "Masses of the arrow and other components";
-        case TopLevelItem::DAMPING: return "Damping properties of limbs and string";
-        default: throw std::invalid_argument("Unknown enum variant");
-    }
-}
-
-QIcon TreeModel::topLevelItemIcon(int row) const {
-    switch(row) {
-        case TopLevelItem::COMMENTS: return QIcon(":/icons/model-comments.svg");
-        case TopLevelItem::SETTINGS: return QIcon(":/icons/model-settings.svg");
-        case TopLevelItem::DRAW: return QIcon(":/icons/model-draw.svg");
-        case TopLevelItem::HANDLE: return QIcon(":/icons/model-handle.svg");
-        case TopLevelItem::MATERIALS: return QIcon(":/icons/model-materials.svg");
-        case TopLevelItem::LAYERS: return QIcon(":/icons/model-layers.svg");
-        case TopLevelItem::PROFILE: return QIcon(":/icons/model-profile.svg");
-        case TopLevelItem::WIDTH: return QIcon(":/icons/model-width.svg");
-        case TopLevelItem::STRING: return QIcon(":/icons/model-string.svg");
-        case TopLevelItem::MASSES: return QIcon(":/icons/model-masses.svg");
-        case TopLevelItem::DAMPING: return QIcon(":/icons/model-damping.svg");
-        default: throw std::invalid_argument("Unknown enum variant");
-    }
-}
-
-QString TreeModel::segmentName(int row) const {
-    const ProfileSegment& segment = bow().profile.segments[row];
-
-    if(std::holds_alternative<Line>(segment)) {
-        return "Line";
-    }
-    if(std::holds_alternative<Arc>(segment)) {
-        return "Arc";
-    }
-    if(std::holds_alternative<Spiral>(segment)) {
-        return "Spiral";
-    }
-    if(std::holds_alternative<Spline>(segment)) {
-        return "Spline";
-    }
-
-    throw std::invalid_argument("Unknown segment type");
-}
-
-QString TreeModel::segmentTooltip(int row) const {
-    const ProfileSegment& segment = bow().profile.segments[row];
-
-    if(std::holds_alternative<Line>(segment)) {
-        return "Line segment defined by a single length";
-    }
-    if(std::holds_alternative<Arc>(segment)) {
-        return "Arc segment defined by length and radius";
-    }
-    if(std::holds_alternative<Spiral>(segment)) {
-        return "Spiral segment defined by length, start-radius and end-radius";
-    }
-
-    if(std::holds_alternative<Spline>(segment)) {
-        return "Spline segment defined by a series of control points";
-    }
-
-    throw std::invalid_argument("Unknown segment type");
-}
-
-QIcon TreeModel::segmentIcon(int row) const {
-    const ProfileSegment& segment = bow().profile.segments[row];
-
-    if(std::holds_alternative<Line>(segment)) {
-        return QIcon(":/icons/segment-line.svg");
-    }
-    if(std::holds_alternative<Arc>(segment)) {
-        return QIcon(":/icons/segment-arc.svg");
-    }
-    if(std::holds_alternative<Spiral>(segment)) {
-        return QIcon(":/icons/segment-spiral.svg");
-    }
-    if(std::holds_alternative<Spline>(segment)) {
-        return QIcon(":/icons/segment-spline.svg");
-    }
-
-    throw std::invalid_argument("Unknown segment type");
-}
-
-
