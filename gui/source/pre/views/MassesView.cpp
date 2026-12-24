@@ -3,7 +3,7 @@
 #include "Bindings.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 MassesView::MassesView(Document* document) {
     auto masses = [](auto& bow) { return &bow.masses; };

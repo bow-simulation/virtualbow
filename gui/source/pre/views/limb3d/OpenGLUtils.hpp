@@ -53,6 +53,10 @@ class Model: protected QOpenGLExtraFunctions
 {
 public:
     Model(const Mesh& mesh);
+    ~Model();    // Frees the graphics memory, requires the OpenGL context to be current
+
+    Model(const Model&) = delete;
+    Model& operator=(const Model&) = delete;
 
     Bounds getBounds() const;
     void draw(QOpenGLShaderProgram* shader);

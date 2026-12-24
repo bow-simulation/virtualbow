@@ -2,7 +2,9 @@
 #include <QOpenGLWidget>
 #include <QOpenGLExtraFunctions>
 #include <QVector3D>
+#include <QList>
 #include <memory>
+#include <vector>
 
 class ViewModel;
 class InputData;
@@ -11,6 +13,7 @@ class QOpenGLShaderProgram;
 class QLabel;
 class Model;
 class Document;
+class Selection;
 
 class LimbView: public QOpenGLWidget, protected QOpenGLExtraFunctions
 {
@@ -37,7 +40,8 @@ private:
     const float ROT_SPEED = 0.15f;
 
 public:
-    LimbView(Document* document);
+    LimbView(Document* document, Selection* selection);
+    ~LimbView() override;
     void updateView();
     void exportImage();
 
@@ -54,7 +58,12 @@ private:
     void mouseMoveEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent* event) override;
 
+    std::vector<QColor> layerColors() const;
+    QList<int> selectedMaterials() const;
+    QList<int> selectedLayers() const;
+
     Document* document;
+    Selection* selection;
     MaterialLegend* materialLegend;
     QLabel* errorLabel;
 

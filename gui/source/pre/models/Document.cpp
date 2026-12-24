@@ -12,6 +12,7 @@ Document::Document():
     path(""),
     converted(false),
     bow(std::nullopt),
+    geometryOutdated(false),
     undoStack(new QUndoStack(this)),
     geometryTimer(new QTimer(this))
 {
@@ -63,6 +64,10 @@ const LimbInfo& Document::getGeometry() const {
     return *geometry;
 }
 
+bool Document::isGeometryOutdated() const {
+    return geometryOutdated;
+}
+
 bool Document::hasError() const {
     return error.has_value();
 }
@@ -94,12 +99,15 @@ QUndoStack* Document::getUndoStack() {
 
 void Document::setBow(const BowModel& state) {
     std::optional<BowModel> previous = std::exchange(bow, state);
+    geometryOutdated = true;
+
     emit bowChanged(previous);
 }
 
 void Document::newFile() {
     // Create a default bow, which is not linked to any file yet
     std::optional<BowModel> previous = std::exchange(this->bow, BowModel::example());
+    this->geometryOutdated = true;
     this->path = "";
     this->converted = false;
     this->undoStack->clear();    // New data starts without history and without unsaved work
@@ -119,6 +127,7 @@ void Document::loadFile(const QString& path) {
     BowModel loaded = load_model(path.toStdString(), converted);
 
     std::optional<BowModel> previous = std::exchange(this->bow, std::move(loaded));
+    this->geometryOutdated = true;
     this->path = path;
     this->converted = converted;
     this->undoStack->clear();    // Loaded data starts without history and without unsaved work
@@ -161,5 +170,6 @@ void Document::updateBowGeometry() {
         error = std::nullopt;
     }
 
+    geometryOutdated = false;
     emit geometryChanged();
 }

@@ -4,7 +4,7 @@
 #include "pre/models/TableModel.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 #include "pre/utils/DoubleRange.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 #include <QComboBox>
 
 LayerView::LayerView(Document* document, int index) {

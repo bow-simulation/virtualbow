@@ -14,7 +14,7 @@ class TreeDock: public QDockWidget {
 public:
     TreeDock(Document* document);
 
-    // Selection of the tree items. Other views can follow it to show what belongs to the selected items.
+    // Selection of the tree items, which the Selection class makes available to other views
     QItemSelectionModel* selectionModel() const;
 
 private:

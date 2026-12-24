@@ -1,10 +1,12 @@
 #include "LimbView.hpp"
 #include "LimbMesh.hpp"
 #include "MaterialLegend.hpp"
+#include "LayerColors.hpp"
 #include "ErrorLabel.hpp"
 #include "OpenGLUtils.hpp"
 #include "pre/models/Document.hpp"
-#include "pre/Language.hpp"
+#include "pre/models/Selection.hpp"
+#include "Language.hpp"
 #include "solver/BowModel.hpp"
 #include "config.hpp"
 #include <QOpenGLShaderProgram>
@@ -21,9 +23,11 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPainter>
+#include <algorithm>
 
-LimbView::LimbView(Document* document):
+LimbView::LimbView(Document* document, Selection* selection):
     document(document),
+    selection(selection),
     materialLegend(new MaterialLegend()),
     background_shader(nullptr),
     model_shader(nullptr)
@@ -122,12 +126,28 @@ LimbView::LimbView(Document* document):
     viewSymmetric(false);
     view3D();
 
-    // Update on changes to the geometry and once initially
+    // Update on changes to the geometry or selection and once initially
     QObject::connect(document, &Document::geometryChanged, this, &LimbView::updateView);
+    QObject::connect(selection, &Selection::selectionChanged, this, &LimbView::updateView);
     updateView();
 }
 
+LimbView::~LimbView() {
+    // Deleting the models requires the OpenGL context to be current
+    makeCurrent();
+    background = nullptr;
+    limb_right = nullptr;
+    limb_left = nullptr;
+    doneCurrent();
+}
+
 void LimbView::updateView() {
+    // The bow data and its geometry don't match while the geometry is outdated, e.g. in their number of layers.
+    // Nothing to do in this case, since the view is updated again as soon as the new geometry is available.
+    if(document->isGeometryOutdated()) {
+        return;
+    }
+
     if(document->hasError()) {
         errorLabel->setText(document->getError());
         errorLabel->setVisible(true);
@@ -138,10 +158,11 @@ void LimbView::updateView() {
     }
 
     if(document->hasBow()) {
-        materialLegend->setData(document->getBow().section.materials);
+        materialLegend->setData(document->getBow().section.materials, selectedMaterials());
 
+        makeCurrent();    // For deleting the previous models
         if(document->hasGeometry()) {
-            LimbMesh mesh(document->getBow(), document->getGeometry());    // TODO: Would be nice if the geometry cold be rendered from only the geometry information
+            LimbMesh mesh(document->getGeometry(), layerColors(), selectedLayers());
             limb_right = std::make_unique<Model>(mesh.faces_right);
             limb_left = std::make_unique<Model>(mesh.faces_left);
         }
@@ -149,9 +170,53 @@ void LimbView::updateView() {
             limb_right = nullptr;
             limb_left = nullptr;
         }
+        doneCurrent();
     }
 
     update();
+}
+
+// Colors of the layers according to their materials
+std::vector<QColor> LimbView::layerColors() const {
+    const auto& section = document->getBow().section;
+    std::vector<QColor> colors;
+
+    for(const Layer& layer: section.layers) {
+        colors.push_back(getLayerColor(layer, section.materials));
+    }
+
+    return colors;
+}
+
+// Indices of the selected materials
+QList<int> LimbView::selectedMaterials() const {
+    QList<int> indices;
+    for(const SelectedItem& item: selection->selectedItems()) {
+        if(item.type == ItemType::MATERIAL) {
+            indices.append(item.row);
+        }
+    }
+
+    return indices;
+}
+
+// Indices of the layers to be shown as selected, which is the case if either they or their material are selected
+QList<int> LimbView::selectedLayers() const {
+    const auto& section = document->getBow().section;
+    QList<int> indices;
+
+    for(int i = 0; i < section.layers.size(); ++i) {
+        bool selected = std::ranges::any_of(selection->selectedItems(), [&](const SelectedItem& item) {
+            return (item.type == ItemType::LAYER && item.row == i)
+                || (item.type == ItemType::MATERIAL && section.materials[item.row].name == section.layers[i].material);
+        });
+
+        if(selected) {
+            indices.append(i);
+        }
+    }
+
+    return indices;
 }
 
 void LimbView::exportImage() {

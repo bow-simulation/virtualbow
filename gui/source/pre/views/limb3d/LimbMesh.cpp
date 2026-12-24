@@ -1,28 +1,27 @@
 #include "LimbMesh.hpp"
-#include "LayerColors.hpp"
-#include "solver/BowModel.hpp"
 #include "solver/BowResult.hpp"
+#include "Colors.hpp"
 #include <QVector3D>
 #include <QColor>
 #include <array>
 
-LimbMesh::LimbMesh(const BowModel& bow, const LimbInfo& geometry)
+LimbMesh::LimbMesh(const LimbInfo& geometry, const std::vector<QColor>& layerColors, const QList<int>& selectedLayers)
     : faces_right(GL_QUADS),
       faces_left(GL_QUADS)
 {
     size_t nLayers = geometry.heights[0].size();
     size_t nSegments = geometry.heights.size() - 1;
 
+    std::vector<QColor> colors(nLayers);
+    for(size_t i = 0; i < nLayers; ++i) {
+        colors[i] = selectedLayers.contains(i) ? SELECTION_COLOR : layerColors[i];
+    }
+
     // Transition points between layers at the left and right of the previous and next cross section
     std::vector<QVector3D> points_l_prev(nLayers + 1);
     std::vector<QVector3D> points_l_next(nLayers + 1);
     std::vector<QVector3D> points_r_prev(nLayers + 1);
     std::vector<QVector3D> points_r_next(nLayers + 1);
-
-    std::vector<QColor> colors(nLayers);
-    for(size_t i = 0; i < nLayers; ++i) {
-        colors[i] = getLayerColor(bow.section.layers[i], bow.section.materials);
-    }
 
     // Iterate over segments, i.e. pairs of a previous and a next cross section
     for(size_t iSegment = 0; iSegment < nSegments; ++iSegment) {

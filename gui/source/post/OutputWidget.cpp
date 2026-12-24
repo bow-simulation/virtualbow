@@ -1,7 +1,7 @@
 #include "solver/BowResult.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 #include "pre/widgets/DoubleOutput.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 #include "OutputWidget.hpp"
 #include "OutputGrid.hpp"
 #include "ShapePlot.hpp"

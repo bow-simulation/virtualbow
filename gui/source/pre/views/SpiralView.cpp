@@ -2,7 +2,7 @@
 #include "Bindings.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 SpiralView::SpiralView(Document* document, int index) {
     auto segment = [index](auto& bow) { return elementAt(bow.profile.segments, index); };

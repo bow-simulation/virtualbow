@@ -109,6 +109,14 @@ Model::Model(const Mesh& mesh)
 
 }
 
+Model::~Model() {
+    // Nothing to free if the model was never drawn
+    if(VAO != 0) {
+        glDeleteVertexArrays(1, &VAO);
+        glDeleteBuffers(1, &VBO);
+    }
+}
+
 Bounds Model::getBounds() const {
     Bounds bounds;
     for(auto& vertex: mesh.getVertices()) {

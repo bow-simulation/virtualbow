@@ -52,16 +52,20 @@ add_executable(
     virtualbow-gui
     resources/resources.qrc
     source/extern/qcustomplot/qcustomplot.cpp
+    source/Colors.hpp
+    source/Language.hpp
     source/pre/MainWindow.cpp
     source/pre/MainWindow.hpp
     source/pre/HelpMenu.cpp
     source/pre/HelpMenu.hpp
-    source/pre/Language.hpp
     source/pre/KeyEventFilter.cpp
     source/pre/KeyEventFilter.hpp
     source/pre/models/Locators.hpp
     source/pre/models/Document.cpp
     source/pre/models/Document.hpp
+    source/pre/models/ItemType.hpp
+    source/pre/models/Selection.cpp
+    source/pre/models/Selection.hpp
     source/pre/models/SnapshotCommand.cpp
     source/pre/models/SnapshotCommand.hpp
     source/pre/models/TableModel.cpp

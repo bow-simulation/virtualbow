@@ -91,12 +91,9 @@ TreeDock::TreeDock(Document* document)
     QObject::connect(model, &TreeModel::contentModified, this, &TreeDock::updateActions);
     QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, &TreeDock::updateActions);
 
-    // Keep the expanded top level items and the selection when the model is reset, e.g. by undo/redo of structural changes.
-    // The selection is cleared before the reset, closing any editors of items that might no longer exist, since the reset itself
-    // would clear it without a selection changed signal. Afterwards it is restored for the items that still exist.
+    // Keep the expanded top level items when the model is reset, e.g. by undo/redo of structural changes. The selection is kept by the Selection class.
     // These handlers are connected after setModel(), so the restoring happens after the tree view has reset itself.
     auto expanded = std::make_shared<QList<int>>();
-    auto selected = std::make_shared<QList<std::pair<int, int>>>();    // Rows of the parent (-1 for top level items) and the item
     QObject::connect(model, &QAbstractItemModel::modelAboutToBeReset, this, [=, this] {
         expanded->clear();
         for(int row = 0; row < model->rowCount(); ++row) {
@@ -104,30 +101,10 @@ TreeDock::TreeDock(Document* document)
                 expanded->append(row);
             }
         }
-
-        selected->clear();
-        for(const QModelIndex& index: selectionModel->selectedIndexes()) {
-            selected->append({index.parent().row(), index.row()});
-        }
-        selectionModel->clearSelection();
     });
     QObject::connect(model, &QAbstractItemModel::modelReset, this, [=, this] {
         for(int row: *expanded) {
             tree->expand(model->index(row, 0));
-        }
-
-        QItemSelection selection;
-        for(auto [parentRow, row]: *selected) {
-            QModelIndex parent = (parentRow >= 0) ? model->index(parentRow, 0) : QModelIndex();
-            if(model->hasIndex(row, 0, parent)) {
-                QModelIndex index = model->index(row, 0, parent);
-                selection.select(index, index);
-            }
-        }
-
-        if(!selection.isEmpty()) {
-            selectionModel->setCurrentIndex(selection.indexes().first(), QItemSelectionModel::NoUpdate);
-            selectionModel->select(selection, QItemSelectionModel::Select);
         }
     });
 

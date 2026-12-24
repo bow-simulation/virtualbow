@@ -9,6 +9,7 @@
 #include "views/docks/PlotDock.hpp"
 #include "views/limb3d/LimbView.hpp"
 #include "models/Document.hpp"
+#include "models/Selection.hpp"
 #include "utils/UserSettings.hpp"
 #include "UnitDialog.hpp"
 #include <QMenuBar>
@@ -149,10 +150,11 @@ MainWindow::MainWindow()
     this->setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     this->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
 
-    auto limbView = new LimbView(document);
     auto treeDock = new TreeDock(document);
-    auto editDock = new EditDock(document, treeDock->selectionModel());
-    auto plotDock = new PlotDock(document, treeDock->selectionModel());
+    auto selection = new Selection(treeDock->selectionModel(), this);
+    auto limbView = new LimbView(document, selection);
+    auto editDock = new EditDock(document, selection);
+    auto plotDock = new PlotDock(document, selection);
 
     this->setCentralWidget(limbView);
     this->addDockWidget(Qt::LeftDockWidgetArea, treeDock);

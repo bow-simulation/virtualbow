@@ -3,7 +3,7 @@
 #include "pre/models/TableModel.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 SplineView::SplineView(Document* document, int index) {
     auto segment = [index](auto& bow) { return elementAt(bow.profile.segments, index); };

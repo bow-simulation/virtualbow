@@ -1,6 +1,6 @@
 #include "EditDock.hpp"
 #include "pre/models/Document.hpp"
-#include "pre/models/TreeModel.hpp"
+#include "pre/models/Selection.hpp"
 #include "pre/views/CommentsView.hpp"
 #include "pre/views/SettingsView.hpp"
 #include "pre/views/HandleView.hpp"
@@ -16,23 +16,20 @@
 #include "pre/views/SpiralView.hpp"
 #include "pre/views/SplineView.hpp"
 #include "pre/widgets/ScrollArea.hpp"
-#include <QItemSelectionModel>
 #include <QTableView>
 
-EditDock::EditDock(Document* document, QItemSelectionModel* selectionModel):
+EditDock::EditDock(Document* document, Selection* selection):
     document(document),
-    selectionModel(selectionModel),
+    selection(selection),
     placeholder(new QTableView())    // Show an empty table view by default
 {
     setObjectName("EditDock2");    // Required to save state of main window // TODO: Remove 2 after one release cycle?
     setFeatures(QDockWidget::NoDockWidgetFeatures);
     setWindowTitle("Properties");
 
-    // Show the editor for the selected item of the model tree.
-    // The editors update themselves on changes of the bow data, so they only need to be replaced when the selection changes
-    // or when items are moved: The selection follows a moved item without a signal, but the editors refer to their item by row.
-    QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, &EditDock::updateEditor);
-    QObject::connect(selectionModel->model(), &QAbstractItemModel::rowsMoved, this, &EditDock::updateEditor);
+    // Show the editor for the selected item.
+    // The editors update themselves on changes of the bow data, so they only need to be replaced when the selection changes.
+    QObject::connect(selection, &Selection::selectionChanged, this, &EditDock::updateEditor);
     showEditor(nullptr);
 }
 
@@ -41,15 +38,13 @@ void EditDock::updateEditor() {
 }
 
 QWidget* EditDock::createEditor() {
-    QModelIndexList selection = selectionModel->selectedIndexes();
-    if(selection.size() != 1 || !document->hasBow()) {
+    if(selection->selectedItems().size() != 1 || !document->hasBow()) {
         return nullptr;
     }
 
-    QModelIndex index = selection.first();
-    int row = index.row();
+    auto [type, row] = selection->selectedItems().first();
 
-    switch(index.internalId()) {
+    switch(type) {
         case ItemType::TOPLEVEL:
             switch(row) {
                 case TopLevelItem::COMMENTS: return new CommentsView(document);

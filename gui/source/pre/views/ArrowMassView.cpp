@@ -2,7 +2,7 @@
 #include "Bindings.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 #include <QVBoxLayout>
 #include <QStackedLayout>
 #include <QComboBox>

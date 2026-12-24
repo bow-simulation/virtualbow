@@ -32,6 +32,7 @@ public:
 
     bool hasGeometry() const;
     const LimbInfo& getGeometry() const;
+    bool isGeometryOutdated() const;       // Whether the bow has changed since the geometry was computed. If so, geometryChanged() will follow.
 
     bool hasError() const;
     const QString& getError() const;
@@ -72,6 +73,7 @@ private:
 
     std::optional<BowModel> bow;                // Bow data, which might not be present
     std::optional<LimbInfo> geometry;           // Geometry of the bow, which might not be present
+    bool geometryOutdated;                      // Whether the bow data has changed since the geometry was computed
     std::optional<QString> error;               // Possible error string from computing the geometry
 
     QUndoStack* undoStack;                      // Modifications of the bow data, clean state marks the saved state

@@ -1,9 +1,10 @@
 #pragma once
 #include "OpenGLUtils.hpp"
 #include <qopengl.h>
+#include <QList>
+#include <vector>
 
-class BowModel;
-class LimbInfo;
+struct LimbInfo;
 class QVector3D;
 class QColor;
 
@@ -13,7 +14,8 @@ public:
     Mesh faces_right;
     Mesh faces_left;
 
-    LimbMesh(const BowModel& bow, const LimbInfo& geometry);
+    // Takes the regular color of each layer in the geometry and the indices of the layers to be shown as selected
+    LimbMesh(const LimbInfo& geometry, const std::vector<QColor>& layerColors, const QList<int>& selectedLayers);
 
 private:
     void addQuad(const QVector3D& p0, const QVector3D& p1, const QVector3D& p2, const QVector3D& p3, const QColor& color);

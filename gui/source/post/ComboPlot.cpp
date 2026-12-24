@@ -1,5 +1,5 @@
 #include "ComboPlot.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 ComboPlot::ComboPlot()
     : plot(new PlotWidget()),

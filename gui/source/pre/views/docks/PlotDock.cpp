@@ -1,10 +1,9 @@
 #include "PlotDock.hpp"
 #include "pre/models/Document.hpp"
-#include "pre/models/TreeModel.hpp"
+#include "pre/models/Selection.hpp"
 #include "pre/views/limb2d/WidthPlotView.hpp"
 #include "pre/views/limb2d/HeightPlotView.hpp"
 #include "pre/views/limb2d/ProfilePlotView.hpp"
-#include <QItemSelectionModel>
 #include <QLabel>
 
 class PlaceholderLabel: public QLabel {
@@ -19,7 +18,7 @@ public:
     }
 };
 
-PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel):
+PlotDock::PlotDock(Document* document, Selection* selection):
     document(document),
     placeholder(new PlaceholderLabel()),
     profilePlot(nullptr),
@@ -30,22 +29,21 @@ PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel):
     this->setFeatures(QDockWidget::NoDockWidgetFeatures);
     this->setWidget(placeholder);
 
-    QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, [=, this] {
-        QModelIndexList selection = selectionModel->selectedIndexes();
-        if(selection.size() == 1) {
-            QModelIndex index = selection.first();
+    QObject::connect(selection, &Selection::selectionChanged, this, [=, this] {
+        if(selection->selectedItems().size() == 1) {
+            SelectedItem item = selection->selectedItems().first();
 
-            if(index.internalId() == ItemType::LAYER) {
-                showLayerPlot(index);
+            if(item.type == ItemType::LAYER) {
+                showLayerPlot(selection->modelIndex(item));
                 return;
             }
 
-            if(index.internalId() == ItemType::TOPLEVEL && index.row() == TopLevelItem::WIDTH) {
+            if(item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::WIDTH}) {
                 showWidthPlot();
                 return;
             }
 
-            if((index.internalId() == ItemType::TOPLEVEL && index.row() == TopLevelItem::PROFILE) || index.internalId() == ItemType::SEGMENT) {
+            if(item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::PROFILE} || item.type == ItemType::SEGMENT) {
                 showProfilePlot();
                 return;
             }
@@ -60,8 +58,15 @@ PlotDock::PlotDock(Document* document, QItemSelectionModel* selectionModel):
     showPlaceholder();
 }
 
+void PlotDock::showPlot(QWidget* plot) {
+    // Nothing to do if the plot is already shown, e.g. when switching between the segments of the profile
+    if(widget() != plot) {
+        setWidget(plot);
+    }
+}
+
 void PlotDock::showPlaceholder() {
-    setWidget(placeholder);
+    showPlot(placeholder);
 }
 
 void PlotDock::showProfilePlot() {
@@ -69,10 +74,7 @@ void PlotDock::showProfilePlot() {
         profilePlot = new ProfilePlotView(document);
     }
 
-    // Nothing to do when switching between the segments of the profile
-    if(widget() != profilePlot) {
-        setWidget(profilePlot);
-    }
+    showPlot(profilePlot);
 }
 
 void PlotDock::showWidthPlot() {
@@ -80,7 +82,7 @@ void PlotDock::showWidthPlot() {
         widthPlot = new WidthPlotView(document);
     }
 
-    setWidget(widthPlot);
+    showPlot(widthPlot);
 }
 
 void PlotDock::showLayerPlot(QPersistentModelIndex index) {
@@ -101,7 +103,7 @@ void PlotDock::showLayerPlot(QPersistentModelIndex index) {
     }
 
     // Show plot for model index
-    setWidget(layerPlots[index]);
+    showPlot(layerPlots[index]);
 }
 
 void PlotDock::removePlots() {

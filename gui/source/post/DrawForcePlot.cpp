@@ -1,7 +1,7 @@
 #include "DrawForcePlot.hpp"
 #include "pre/widgets/PlotWidget.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 DrawForcePlot::DrawForcePlot(const Common& common, const States& states)
     : common(common),

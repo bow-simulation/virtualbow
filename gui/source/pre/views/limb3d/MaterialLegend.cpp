@@ -1,5 +1,6 @@
 #include "MaterialLegend.hpp"
 #include "LayerColors.hpp"
+#include "Colors.hpp"
 #include <QLabel>
 #include <QHBoxLayout>
 
@@ -21,8 +22,9 @@ MaterialEntry::MaterialEntry()
     this->setLayout(hbox);
 }
 
-void MaterialEntry::setData(const Material& material) {
-    symbol->setPixmap(getColorPixmap(QColor(QString::fromStdString(material.color)), 24));
+void MaterialEntry::setData(const Material& material, bool selected) {
+    QColor color = selected ? SELECTION_COLOR : QColor(QString::fromStdString(material.color));
+    symbol->setPixmap(getColorPixmap(color, 24));
     label->setText(QString::fromStdString(material.name));
 }
 
@@ -33,7 +35,7 @@ MaterialLegend::MaterialLegend()
     this->setLayout(vbox);
 }
 
-void MaterialLegend::setData(const std::vector<Material>& materials) {
+void MaterialLegend::setData(const std::vector<Material>& materials, const QList<int>& selectedMaterials) {
     while(vbox->count() < materials.size()) {
         vbox->addWidget(new MaterialEntry());
     }
@@ -46,7 +48,7 @@ void MaterialLegend::setData(const std::vector<Material>& materials) {
 
     for(int i = 0; i < vbox->count(); ++i) {
         MaterialEntry* entry = dynamic_cast<MaterialEntry*>(vbox->itemAt(i)->widget());
-        entry->setData(materials[i]);
+        entry->setData(materials[i], selectedMaterials.contains(i));
     }
 
     vbox->update();

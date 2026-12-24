@@ -3,8 +3,8 @@
 #include <QPixmap>
 #include <vector>
 
-class Layer;
-class Material;
+struct Layer;
+struct Material;
 class LayerProperties;
 
 QColor getLayerColor(const Layer& layer, const std::vector<Material>& materials);

@@ -2,7 +2,7 @@
 #include "Bindings.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 MaterialView::MaterialView(Document* document, int index) {
     auto material = [index](auto& bow) { return elementAt(bow.section.materials, index); };

@@ -2,15 +2,15 @@
 #include <QDockWidget>
 
 class Document;
-class QItemSelectionModel;
+class Selection;
 
 class EditDock: public QDockWidget {
 public:
-    EditDock(Document* document, QItemSelectionModel* selectionModel);
+    EditDock(Document* document, Selection* selection);
 
 private:
     Document* document;
-    QItemSelectionModel* selectionModel;
+    Selection* selection;
     QWidget* placeholder;
 
     void updateEditor();

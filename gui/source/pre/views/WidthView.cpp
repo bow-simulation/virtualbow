@@ -3,7 +3,7 @@
 #include "pre/models/TableModel.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 WidthView::WidthView(Document* document) {
     auto tableView = new TableView();

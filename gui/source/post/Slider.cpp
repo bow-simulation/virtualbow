@@ -1,6 +1,6 @@
 #include "Slider.hpp"
 #include "pre/models/units/Quantity.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 #include <QLineEdit>
 #include <QDoubleValidator>
 #include <QToolButton>

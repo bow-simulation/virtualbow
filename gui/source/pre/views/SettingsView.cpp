@@ -3,7 +3,7 @@
 #include "pre/utils/IntegerRange.hpp"
 #include "pre/utils/DoubleRange.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/Language.hpp"
+#include "Language.hpp"
 
 SettingsView::SettingsView(Document* document) {
     auto settings = [](auto& bow) { return &bow.settings; };
