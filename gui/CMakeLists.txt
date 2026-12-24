@@ -44,7 +44,7 @@ add_library(
 )
 
 target_link_libraries(virtualbow-lib virtualbow_ffi nlohmann_json::nlohmann_json)
-target_link_libraries(virtualbow-lib $<$<PLATFORM_ID:Windows>:ws2_32.lib;Userenv.lib;ntdll.lib;>)  # Add missing Windows libraries
+target_link_libraries(virtualbow-lib $<$<PLATFORM_ID:Windows>:ws2_32.lib;Userenv.lib;ntdll.lib;synchronization.lib;>)  # Add missing Windows libraries
 
 # Target: Gui executable
 
