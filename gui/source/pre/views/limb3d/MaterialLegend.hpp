@@ -17,11 +17,12 @@ private:
     QLabel* label;
 };
 
+// Shows the materials that are used by the layers of the bow
 class MaterialLegend: public QWidget
 {
 public:
     MaterialLegend();
-    void setData(const std::vector<Material>& materials, const QList<int>& selectedMaterials);    // Selected materials are given by their indices
+    void setData(const Section& section, const QList<int>& selectedMaterials);    // Selected materials are given by their indices
 
 private:
     QVBoxLayout* vbox;

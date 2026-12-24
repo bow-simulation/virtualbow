@@ -158,7 +158,7 @@ void LimbView::updateView() {
     }
 
     if(document->hasBow()) {
-        materialLegend->setData(document->getBow().section.materials, selectedMaterials());
+        materialLegend->setData(document->getBow().section, selectedMaterials());
 
         makeCurrent();    // For deleting the previous models
         if(document->hasGeometry()) {

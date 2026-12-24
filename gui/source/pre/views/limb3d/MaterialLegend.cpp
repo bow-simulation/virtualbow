@@ -3,6 +3,7 @@
 #include "Colors.hpp"
 #include <QLabel>
 #include <QHBoxLayout>
+#include <algorithm>
 
 MaterialEntry::MaterialEntry()
     : symbol(new QLabel()),
@@ -35,12 +36,20 @@ MaterialLegend::MaterialLegend()
     this->setLayout(vbox);
 }
 
-void MaterialLegend::setData(const std::vector<Material>& materials, const QList<int>& selectedMaterials) {
-    while(vbox->count() < materials.size()) {
+void MaterialLegend::setData(const Section& section, const QList<int>& selectedMaterials) {
+    // Indices of the materials that are used by at least one layer
+    QList<int> usedMaterials;
+    for(int i = 0; i < section.materials.size(); ++i) {
+        if(std::ranges::find(section.layers, section.materials[i].name, &Layer::material) != section.layers.end()) {
+            usedMaterials.append(i);
+        }
+    }
+
+    while(vbox->count() < usedMaterials.size()) {
         vbox->addWidget(new MaterialEntry());
     }
 
-    while(vbox->count() > materials.size()) {
+    while(vbox->count() > usedMaterials.size()) {
         QWidget* widget = vbox->takeAt(0)->widget();
         widget->setParent(nullptr);
         widget->deleteLater();
@@ -48,7 +57,7 @@ void MaterialLegend::setData(const std::vector<Material>& materials, const QList
 
     for(int i = 0; i < vbox->count(); ++i) {
         MaterialEntry* entry = dynamic_cast<MaterialEntry*>(vbox->itemAt(i)->widget());
-        entry->setData(materials[i], selectedMaterials.contains(i));
+        entry->setData(section.materials[usedMaterials[i]], selectedMaterials.contains(usedMaterials[i]));
     }
 
     vbox->update();
