@@ -45,7 +45,7 @@ void ColorButton::setColor(const QColor& color) {
     QColor textColor = (luminance > 0.5) ? Qt::black : Qt::white;
 
     // Generate style string (using QPalette didn't change the background color on Windows)
-    QString style = QString("background-color: %1; color: %2;")
+    QString style = QString("ColorButton { background-color: %1; color: %2; }")
         .arg(color.name())
         .arg(textColor.name());
 

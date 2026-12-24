@@ -21,7 +21,7 @@ Selection::Selection(QItemSelectionModel* selectionModel, QObject* parent):
         this->selectionModel->clearSelection();
     });
     QObject::connect(model, &QAbstractItemModel::modelReset, this, [this] {
-        setSelectedtems(itemsBeforeReset);
+        setSelectedItems(itemsBeforeReset);
     });
 
     update();
@@ -31,7 +31,7 @@ const QList<SelectedItem>& Selection::selectedItems() const {
     return currentItems;
 }
 
-void Selection::setSelectedtems(const QList<SelectedItem>& items) {
+void Selection::setSelectedItems(const QList<SelectedItem>& items) {
     QItemSelection selection;
     for(const SelectedItem& item: items) {
         QModelIndex index = modelIndex(item);

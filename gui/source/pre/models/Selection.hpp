@@ -25,7 +25,7 @@ public:
     Selection(QItemSelectionModel* selectionModel, QObject* parent = nullptr);
 
     const QList<SelectedItem>& selectedItems() const;
-    void setSelectedtems(const QList<SelectedItem>& items);    // Items that don't exist are ignored
+    void setSelectedItems(const QList<SelectedItem>& items);    // Items that don't exist are ignored
 
     // Model index of an item or an invalid one if it doesn't exist. Only needed for keeping track of an
     // item independently of the selection, by storing the index as a QPersistentModelIndex.
