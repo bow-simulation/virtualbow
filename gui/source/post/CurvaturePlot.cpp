@@ -1,4 +1,5 @@
 #include "CurvaturePlot.hpp"
+#include "Colors.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
 CurvaturePlot::CurvaturePlot(const Common& common, const States& states)
@@ -10,7 +11,7 @@ CurvaturePlot::CurvaturePlot(const Common& common, const States& states)
 {
     this->addGraph();
     this->graph(0)->setName("Curvature");
-    this->graph(0)->setPen({Qt::blue, 2.0});
+    this->graph(0)->setPen({COLOR_PALETTE[0], 2.0});
 
     QObject::connect(&quantity_length, &Quantity::unitChanged, this, &CurvaturePlot::updatePlot);
     QObject::connect(&quantity_curvature, &Quantity::unitChanged, this, &CurvaturePlot::updatePlot);

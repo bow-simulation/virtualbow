@@ -1,4 +1,5 @@
 #include "ArrowPlot.hpp"
+#include "Colors.hpp"
 #include "pre/widgets/PlotWidget.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
@@ -12,15 +13,15 @@ ArrowPlot::ArrowPlot(const Common& common, const States& states)
 
     posGraph = posPlot->addGraph();
     posGraph->setName("Position");
-    posGraph->setPen({Qt::blue, 2.0});
+    posGraph->setPen({COLOR_PALETTE[0], 2.0});
 
     velGraph = velPlot->addGraph();
     velGraph->setName("Velocity");
-    velGraph->setPen({QColor(128, 0, 128), 2.0});
+    velGraph->setPen({SECONDARY_COLOR, 2.0});
 
     accGraph = accPlot->addGraph();
     accGraph->setName("Acceleration");
-    accGraph->setPen({Qt::red, 2.0});
+    accGraph->setPen({TERTIARY_COLOR, 2.0});
 
     auto vbox = new QVBoxLayout();
     vbox->setContentsMargins({});

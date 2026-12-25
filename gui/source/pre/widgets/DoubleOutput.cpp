@@ -1,8 +1,5 @@
 #include "DoubleOutput.hpp"
-
-const QColor COLOR_OKAY = QColor("#99ff99");
-const QColor COLOR_WARN = QColor("#ffdb99");
-const QColor COLOR_FAIL = QColor("#ff9999");
+#include "Colors.hpp"
 
 DoubleOutput::DoubleOutput(double value, const Quantity& quantity, int decimals, const QString& tooltip):
     value(value),
@@ -45,17 +42,17 @@ void DoubleOutput::updateLimits() {
     if(value > *maximumLimit) {
         QString maximum = QString::number(quantity.getUnit().fromBase(*maximumLimit), 'f', decimals) + quantity.getUnit().getSuffix();
         setToolTip(tooltip + "\nValue exceeds the maximum threshold of " + maximum);
-        palette.setColor(QPalette::Base, COLOR_FAIL);
+        palette.setColor(QPalette::Base, FAIL_COLOR);
     }
     else {
         QString allowed = QString::number(quantity.getUnit().fromBase(*allowedLimit), 'f', decimals) + quantity.getUnit().getSuffix();
         if(value > *allowedLimit) {
             setToolTip(tooltip + "\nValue exceeds the allowed threshold of " + allowed);
-            palette.setColor(QPalette::Base, COLOR_WARN);
+            palette.setColor(QPalette::Base, WARN_COLOR);
         }
         else {
             setToolTip(tooltip + "\nValue is within the allowed threshold of " + allowed);
-            palette.setColor(QPalette::Base, COLOR_OKAY);
+            palette.setColor(QPalette::Base, OKAY_COLOR);
         }
     }
 

@@ -1,4 +1,5 @@
 #include "ComboPlot.hpp"
+#include "Colors.hpp"
 #include "Language.hpp"
 
 ComboPlot::ComboPlot()
@@ -12,7 +13,7 @@ ComboPlot::ComboPlot()
     combo_y->setToolTip(Tooltips::SelectPlotChannelY);
 
     curve->setName("Line");
-    curve->setPen({Qt::blue, 2.0});
+    curve->setPen({COLOR_PALETTE[0], 2.0});
 
     auto vbox = new QVBoxLayout();
     this->setLayout(vbox);

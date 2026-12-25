@@ -1,4 +1,5 @@
 #include "DrawForcePlot.hpp"
+#include "Colors.hpp"
 #include "pre/widgets/PlotWidget.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 #include "Language.hpp"
@@ -12,15 +13,15 @@ DrawForcePlot::DrawForcePlot(const Common& common, const States& states)
 
     forceGraph = plot->addGraph(plot->xAxis, plot->yAxis);
     forceGraph->setName("Force");
-    forceGraph->setPen({Qt::blue, 2.0});
+    forceGraph->setPen({COLOR_PALETTE[0], 2.0});
 
     lineGraph = plot->addGraph(plot->xAxis, plot->yAxis);
     lineGraph->setName("Linear");
-    lineGraph->setPen({Qt::blue, 1.0});
+    lineGraph->setPen({COLOR_PALETTE[0], 1.0});
 
     stiffnessGraph = plot->addGraph(plot->xAxis, plot->yAxis2);
     stiffnessGraph->setName("Stiffness");
-    stiffnessGraph->setPen({QColor(128, 0, 128), 2.0});
+    stiffnessGraph->setPen({SECONDARY_COLOR, 2.0});
 
     cbLine = new QCheckBox("Show linear reference");
     cbLine->setToolTip(Tooltips::DrawForceShowLine);

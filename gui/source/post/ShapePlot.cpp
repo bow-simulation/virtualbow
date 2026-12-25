@@ -1,4 +1,5 @@
 #include "ShapePlot.hpp"
+#include "Colors.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
 ShapePlot::ShapePlot(const Common& common, const States& states, int background_states)
@@ -14,19 +15,19 @@ ShapePlot::ShapePlot(const Common& common, const States& states, int background_
 
     for(int i = 0; i < background_states; ++i) {
         limb_right.append(new QCPCurve(this->xAxis, this->yAxis));
-        limb_right.back()->setPen({Qt::lightGray, 1.0});
+        limb_right.back()->setPen({INACTIVE_COLOR, 1.0});
         limb_right.back()->setScatterSkip(0);
 
         limb_left.append(new QCPCurve(this->xAxis, this->yAxis));
-        limb_left.back()->setPen({Qt::lightGray, 1.0});
+        limb_left.back()->setPen({INACTIVE_COLOR, 1.0});
         limb_left.back()->setScatterSkip(0);
 
         string_right.append(new QCPCurve(this->xAxis, this->yAxis));
-        string_right.back()->setPen({Qt::lightGray, 1.0});
+        string_right.back()->setPen({INACTIVE_COLOR, 1.0});
         string_right.back()->setScatterSkip(0);
 
         string_left.append(new QCPCurve(this->xAxis, this->yAxis));
-        string_left.back()->setPen({Qt::lightGray, 1.0});
+        string_left.back()->setPen({INACTIVE_COLOR, 1.0});
         string_left.back()->setScatterSkip(0);
     }
 
@@ -34,33 +35,33 @@ ShapePlot::ShapePlot(const Common& common, const States& states, int background_
 
     limb_right.append(new QCPCurve(this->xAxis, this->yAxis));
     limb_right.back()->setName("Limb right");
-    limb_right.back()->setPen({Qt::blue, 2.0});
+    limb_right.back()->setPen({PRIMARY_COLOR, 2.0});
     limb_right.back()->setScatterSkip(0);
 
     limb_left.append(new QCPCurve(this->xAxis, this->yAxis));
     limb_left.back()->setName("Limb left");
-    limb_left.back()->setPen({Qt::blue, 2.0});
+    limb_left.back()->setPen({PRIMARY_COLOR, 2.0});
     limb_left.back()->setScatterSkip(0);
 
     string_right.append(new QCPCurve(this->xAxis, this->yAxis));
     string_right.back()->setName("String right");
-    string_right.back()->setPen({Qt::blue, 2.0});
+    string_right.back()->setPen({PRIMARY_COLOR, 2.0});
     string_right.back()->setScatterSkip(0);
 
     string_left.append(new QCPCurve(this->xAxis, this->yAxis));
     string_left.back()->setName("String left");
-    string_left.back()->setPen({Qt::blue, 2.0});
+    string_left.back()->setPen({PRIMARY_COLOR, 2.0});
     string_left.back()->setScatterSkip(0);
 
     pivot = new QCPCurve(this->xAxis, this->yAxis);
     pivot->setName("Pivot");
     pivot->setLineStyle(QCPCurve::lsNone);
-    pivot->setScatterStyle({QCPScatterStyle::ssCross, Qt::blue, 10});
+    pivot->setScatterStyle({QCPScatterStyle::ssCross, PRIMARY_COLOR, 10});
 
     arrow = new QCPCurve(this->xAxis, this->yAxis);
     arrow->setName("Arrow");
     arrow->setLineStyle(QCPCurve::lsNone);
-    arrow->setScatterStyle({QCPScatterStyle::ssCrossCircle, Qt::red, 10});
+    arrow->setScatterStyle({QCPScatterStyle::ssCrossCircle, ARROW_COLOR, 10});
 
     QObject::connect(&quantity, &Quantity::unitChanged, this, &ShapePlot::updatePlot);
     updatePlot();

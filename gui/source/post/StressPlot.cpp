@@ -1,19 +1,6 @@
 #include "StressPlot.hpp"
+#include "Colors.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-
-// Colors from Python's Matplotlib (https://stackoverflow.com/a/42091037)
-const QList<QColor> COLOR_PALETTE = {
-    QColor("#1f77b4"),
-    QColor("#ff7f0e"),
-    QColor("#2ca02c"),
-    QColor("#d62728"),
-    QColor("#9467bd"),
-    QColor("#8c564b"),
-    QColor("#e377c2"),
-    QColor("#7f7f7f"),
-    QColor("#bcbd22"),
-    QColor("#17becf")
-};
 
 StressPlot::StressPlot(const Common& common, const States& states)
     : common(common),

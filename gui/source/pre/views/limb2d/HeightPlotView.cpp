@@ -1,4 +1,5 @@
 #include "HeightPlotView.hpp"
+#include "Colors.hpp"
 #include "pre/models/Document.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
@@ -9,18 +10,18 @@ HeightPlotView::HeightPlotView(Document* document, QPersistentModelIndex index):
     // Line
     graphLine = addGraph();
     graphLine->setName("Line");
-    graphLine->setPen({Qt::blue, 2});
+    graphLine->setPen({COLOR_PALETTE[0], 2});
 
     // Control points
     graphPoints = addGraph();
     graphPoints->setName("Points");
-    graphPoints->setScatterStyle({QCPScatterStyle::ssSquare, Qt::blue, 8});
+    graphPoints->setScatterStyle({QCPScatterStyle::ssSquare, COLOR_PALETTE[0], 8});
     graphPoints->setLineStyle(QCPGraph::lsNone);
 
     // Selected points
     graphSelected = addGraph();
     graphSelected->setName("Selected");
-    graphSelected->setScatterStyle({QCPScatterStyle::ssSquare, Qt::red, Qt::red, 8});
+    graphSelected->setScatterStyle({QCPScatterStyle::ssSquare, SELECTION_COLOR, SELECTION_COLOR, 8});
     graphSelected->setLineStyle(QCPGraph::lsNone);
 
     auto action_show_nodes = new QAction("Show nodes", this);

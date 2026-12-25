@@ -1,4 +1,5 @@
 #include "ProfilePlotView.hpp"
+#include "Colors.hpp"
 #include "pre/models/Document.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
@@ -13,19 +14,22 @@ ProfilePlotView::ProfilePlotView(Document* document):
     // Line
     curveLine = new QCPCurve(this->xAxis, this->yAxis);
     curveLine->setName("Line");
-    curveLine->setPen({Qt::blue, 2});
+    curveLine->setPen({PRIMARY_COLOR, 2});
 
     // Control points
     curveNodes = new QCPCurve(this->xAxis, this->yAxis);
     curveNodes->setName("Points");
-    curveNodes->setScatterStyle({QCPScatterStyle::ssSquare, Qt::blue, 8});
+    curveNodes->setScatterStyle({QCPScatterStyle::ssSquare, PRIMARY_COLOR, 8});
     curveNodes->setLineStyle(QCPCurve::lsNone);
 
     // Curvature visualization
+    QColor curvatureColor = PRIMARY_COLOR;
+    curvatureColor.setAlpha(35);
+
     curvatureOutline = new QCPCurve(this->xAxis, this->yAxis);
     curvatureOutline->setName("Curvature outline");
     curvatureOutline->setPen(Qt::NoPen);
-    curvatureOutline->setBrush(QBrush(QColor(0, 0, 255, 35)));
+    curvatureOutline->setBrush(curvatureColor);
     curvatureOutline->setScatterSkip(0);
 
     // Menu actions
@@ -118,23 +122,23 @@ void ProfilePlotView::updateSelection() {
     /*
     for(int i = 0; i < segment_curves.size(); ++i) {
         if(selection.contains(i)) {
-            segment_curves[i]->setPen({Qt::red, 2});
+            segment_curves[i]->setPen({SELECTION_COLOR, 2});
             segment_curves[i]->setScatterSkip(0);
         }
         else {
-            segment_curves[i]->setPen({Qt::blue, 2});
+            segment_curves[i]->setPen({PRIMARY_COLOR, 2});
             segment_curves[i]->setScatterSkip(0);
         }
     }
 
     for(int i = 0; i < segment_nodes.size(); ++i) {
         if(selection.contains(i) || selection.contains(i-1)) {
-            segment_nodes[i]->setScatterStyle({QCPScatterStyle::ssSquare, Qt::red, 8});
+            segment_nodes[i]->setScatterStyle({QCPScatterStyle::ssSquare, SELECTION_COLOR, 8});
             segment_nodes[i]->setLineStyle(QCPCurve::lsNone);
             segment_nodes[i]->setScatterSkip(0);
         }
         else {
-            segment_nodes[i]->setScatterStyle({QCPScatterStyle::ssSquare, Qt::blue, 8});
+            segment_nodes[i]->setScatterStyle({QCPScatterStyle::ssSquare, PRIMARY_COLOR, 8});
             segment_nodes[i]->setLineStyle(QCPCurve::lsNone);
             segment_nodes[i]->setScatterSkip(0);
         }
