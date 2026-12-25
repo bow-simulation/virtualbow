@@ -8,7 +8,7 @@
 #include "pre/models/Selection.hpp"
 #include "Language.hpp"
 #include "solver/BowModel.hpp"
-#include "config.hpp"
+#include "AppInfo.hpp"
 #include <QOpenGLShaderProgram>
 #include <QMouseEvent>
 #include <QCoreApplication>
@@ -96,7 +96,7 @@ LimbView::LimbView(Document* document, Selection* selection):
     errorLabel = new ErrorLabel();
 
     auto infoLabel = new QLabel("<font color=\"white\" size=\"7\">Virtual<strong>Bow</strong></font><br>"
-                                "<font color=\"white\" size=\"3\">Noncommercial | v" + QString(Config::APPLICATION_VERSION) + "</font>");
+                                "<font color=\"white\" size=\"3\">Noncommercial | v" + QString(AppInfo::APPLICATION_VERSION) + "</font>");
     infoLabel->setAlignment(Qt::AlignRight);
 
     auto hbox = new QHBoxLayout();

@@ -6,7 +6,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Parameters
 
 set(APPLICATION_NAME "VirtualBow")
+set(APPLICATION_NAME_GUI "virtualbow-gui")
+set(APPLICATION_NAME_CLI "virtualbow-cli")
 set(APPLICATION_VERSION "0.10.0")
+set(APPLICATION_DOMAIN "virtualbow.org")
 set(APPLICATION_WEBSITE "https://www.virtualbow.org")
 set(APPLICATION_MAINTAINER "Stefan Pfeifer")
 set(APPLICATION_COPYRIGHT "Copyright (C) 2016-2025 Stefan Pfeifer")
@@ -28,7 +31,7 @@ get_filename_component(QT_BINARY_DIR "${QMAKE_EXECUTABLE}" DIRECTORY)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-configure_file(source/config.hpp.in ${CMAKE_BINARY_DIR}/config.hpp)
+configure_file(source/AppInfo.hpp.in ${CMAKE_BINARY_DIR}/AppInfo.hpp)
 include_directories(source ${PROJECT_BINARY_DIR})
 
 include_directories("../solver/virtualbow_ffi")
@@ -49,7 +52,7 @@ target_link_libraries(virtualbow-lib $<$<PLATFORM_ID:Windows>:ws2_32.lib;Userenv
 # Target: Gui executable
 
 add_executable(
-    virtualbow-gui
+    ${APPLICATION_NAME_GUI}
     resources/resources.qrc
     source/extern/qcustomplot/qcustomplot.cpp
     source/Colors.hpp
@@ -201,9 +204,9 @@ add_executable(
     source/pre/utils/Rounding.cpp
 )
 
-target_compile_definitions(virtualbow-gui PRIVATE JSON_HAS_CPP_17)
+target_compile_definitions(${APPLICATION_NAME_GUI} PRIVATE JSON_HAS_CPP_17)
 
-target_link_libraries(virtualbow-gui virtualbow-lib
+target_link_libraries(${APPLICATION_NAME_GUI} virtualbow-lib
     Threads::Threads
     ${OPENGL_gl_LIBRARY}
     Qt6::Widgets
@@ -228,7 +231,7 @@ target_link_libraries(
 # Change output directories
 
 set_target_properties(
-    virtualbow-gui
+    ${APPLICATION_NAME_GUI}
     PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/application
     RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/application
@@ -238,12 +241,12 @@ set_target_properties(
 # Invokes Cargo to build the release version of the solver and copies the executable into the application directory
 # https://stackoverflow.com/a/50027621/10489834
 
-add_custom_target(virtualbow-cli)
+add_custom_target(${APPLICATION_NAME_CLI})
 add_custom_command(
-    TARGET virtualbow-cli
+    TARGET ${APPLICATION_NAME_CLI}
     COMMAND cargo build --release --manifest-path=${CMAKE_CURRENT_SOURCE_DIR}/../solver/Cargo.toml
-    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../solver/target/release/virtualbow_cli ${CMAKE_BINARY_DIR}/application/virtualbow-cli ||
-            ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../solver/target/release/virtualbow_cli.exe ${CMAKE_BINARY_DIR}/application/virtualbow-cli.exe
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../solver/target/release/virtualbow_cli ${CMAKE_BINARY_DIR}/application/${APPLICATION_NAME_CLI} ||
+            ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../solver/target/release/virtualbow_cli.exe ${CMAKE_BINARY_DIR}/application/${APPLICATION_NAME_CLI}.exe
 )
 
 # Platform-specific build targets

@@ -1,5 +1,5 @@
 #include "HelpMenu.hpp"
-#include "config.hpp"
+#include "AppInfo.hpp"
 
 #include <QCoreApplication>
 #include <QMessageBox>
@@ -48,11 +48,11 @@ void HelpMenu::help() {
 void HelpMenu::about()
 {
     QMessageBox::about(this->parentWidget(), "About", QString()
-        + "<strong><font size=\"6\">VirtualBow</font></strong><br>"
-        + "Version " + Config::APPLICATION_VERSION + "<br><br>"
-        + Config::APPLICATION_DESCRIPTION + "<br>"
-        + "<a href=\"" + Config::ORGANIZATION_DOMAIN + "\">" + Config::ORGANIZATION_DOMAIN + "</a><br><br>"
-        + "<small>" + Config::APPLICATION_COPYRIGHT + "<br>"
-        + "Distributed under the " + Config::APPLICATION_LICENSE + "</small>"
+        + "<strong><font size=\"6\">" + AppInfo::APPLICATION_DISPLAY_NAME_GUI + "</font></strong><br>"
+        + "Version " + AppInfo::APPLICATION_VERSION + "<br><br>"
+        + AppInfo::APPLICATION_DESCRIPTION + "<br>"
+        + "<a href=\"" + AppInfo::APPLICATION_WEBSITE + "\">" + AppInfo::APPLICATION_WEBSITE + "</a><br><br>"
+        + "<small>" + AppInfo::APPLICATION_COPYRIGHT + "<br>"
+        + "Distributed under the " + AppInfo::APPLICATION_LICENSE + "</small>"
     );
 }

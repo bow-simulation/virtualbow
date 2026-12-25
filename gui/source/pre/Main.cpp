@@ -1,6 +1,6 @@
 #include "MainWindow.hpp"
 #include "KeyEventFilter.hpp"
-#include "config.hpp"
+#include "AppInfo.hpp"
 #include "solver/BowModel.hpp"
 #include <iostream>
 
@@ -8,11 +8,11 @@
 #include <QCommandLineParser>
 
 int main(int argc, char* argv[]) {
-    QApplication::setOrganizationName(Config::ORGANIZATION_NAME);
-    QApplication::setOrganizationDomain(Config::ORGANIZATION_DOMAIN);
-    QApplication::setApplicationName(Config::APPLICATION_NAME_GUI);
-    QApplication::setApplicationDisplayName(Config::APPLICATION_DISPLAY_NAME_GUI);
-    QApplication::setApplicationVersion(Config::APPLICATION_VERSION);
+    QApplication::setOrganizationName(AppInfo::ORGANIZATION_NAME);
+    QApplication::setOrganizationDomain(AppInfo::ORGANIZATION_DOMAIN);
+    QApplication::setApplicationName(AppInfo::APPLICATION_NAME_GUI);
+    QApplication::setApplicationDisplayName(AppInfo::APPLICATION_DISPLAY_NAME_GUI);
+    QApplication::setApplicationVersion(AppInfo::APPLICATION_VERSION);
     QLocale::setDefault(QLocale::C);
 
     QApplication application(argc, argv);

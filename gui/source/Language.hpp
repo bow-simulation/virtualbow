@@ -8,7 +8,7 @@
 namespace Tooltips {
     inline const QString EnergiesStacked = QStringLiteral("If selected, the energies are plotted as areas stacked on top of each other.\nOtherwise each energy is drawn as an individual line.");
     inline const QString EnergiesByPart = QStringLiteral("Group energies by the component they belong to (limbs, string, arrow)");
-    inline const QString EnergiesByType = QStringLiteral("Group enegies by the type they belong to (elastic, kinetic, damping)");
+    inline const QString EnergiesByType = QStringLiteral("Group energies by the type they belong to (elastic, kinetic, damping)");
 
     inline const QString HandleTypeDefinition = QStringLiteral("Selects the type of handle for this bow");
     inline const QString HandleTypeFlexible = QStringLiteral("The handle is flexible and modelled as part of the bow limbs");
