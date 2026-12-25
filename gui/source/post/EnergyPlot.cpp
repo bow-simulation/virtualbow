@@ -117,7 +117,7 @@ void EnergyPlot::updatePlot() {
             auto graph = plot->addGraph();
             graph->setData(
                 quantity_x.getUnit().fromBase(parameter),
-                quantity_x.getUnit().fromBase(energy)
+                quantity_y.getUnit().fromBase(energy)
             );
             graph->setName(name);
             graph->setPen({QBrush(color), 2.0});
