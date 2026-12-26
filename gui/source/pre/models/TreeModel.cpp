@@ -1,5 +1,4 @@
 #include "TreeModel.hpp"
-#include <QIcon>
 #include <algorithm>
 #include <stdexcept>
 
@@ -88,6 +87,14 @@ TreeModel::TreeModel(Document* document, QObject* parent):
 
 const BowModel& TreeModel::bow() const {
     return document->getBow();
+}
+
+QIcon TreeModel::loadIcon(const QString& path) const {
+    if(!icons.contains(path)) {
+        icons.insert(path, QIcon(path));
+    }
+
+    return icons[path];
 }
 
 void TreeModel::modifyStructure(const QString& undoText, const std::function<void(BowModel&)>& change, MergeKey merge) {
@@ -298,7 +305,7 @@ QVariant TreeModel::data(const QModelIndex& index, int role) const {
         case Qt::DisplayRole:    return (type == ItemType::SEGMENT) ? QString::number(row) + ": " + info.name : info.name;
         case Qt::EditRole:       return (flags(index) & Qt::ItemIsEditable) ? info.name : QVariant();
         case Qt::ToolTipRole:    return info.tooltip;
-        case Qt::DecorationRole: return QIcon(info.icon);
+        case Qt::DecorationRole: return loadIcon(info.icon);
         default:                 return QVariant();
     }
 }

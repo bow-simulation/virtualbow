@@ -4,6 +4,8 @@
 #include "solver/BowModel.hpp"
 #include "solver/Defaults.hpp"
 #include <QAbstractItemModel>
+#include <QHash>
+#include <QIcon>
 #include <functional>
 #include <optional>
 
@@ -47,8 +49,13 @@ signals:
 private:
     Document* document;
     bool updating;    // Whether the tree is currently modifying the bow data itself
+    mutable QHash<QString, QIcon> icons;    // Icons that were already loaded, by their path
 
     const BowModel& bow() const;
+
+    // Returns the icon with the given path. Every icon is only loaded once, because rendering
+    // the SVG files is slow and views ask for the icons each time they are laid out.
+    QIcon loadIcon(const QString& path) const;
 
     // Modifies the bow data in a way that changes the structure of the tree.
     // The calling method is responsible for notifying the views (beginInsertRows, etc.)
