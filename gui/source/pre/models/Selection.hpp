@@ -1,42 +1,44 @@
 #pragma once
 #include "pre/models/ItemType.hpp"
 #include <QObject>
-#include <QVariant>
 #include <QList>
+#include <compare>
+#include <optional>
 
-class QItemSelectionModel;
-class QModelIndex;
+class Document;
 
-// An item of the model tree, identified by its type and its row among the items of that type
+// An item of the bow, identified by its type and its row among the items of that type
 struct SelectedItem {
     ItemType type;
     int row;
 
-    bool operator==(const SelectedItem&) const = default;
+    auto operator<=>(const SelectedItem&) const = default;
 };
 
 // The currently selected items of the bow, shared by all views
 //
-// The selection itself is stored in the selection model of the tree view, which already keeps track of the selected items when
-// rows are inserted, removed or moved. This class makes it available to the other views without them having to know about the tree.
+// Follows the changes of the bow: The selected items stay selected when their rows change, until they no longer exist.
+// Has to be created before the views, because it must know about a change of the bow before they do.
 class Selection: public QObject {
     Q_OBJECT
 
 public:
-    Selection(QItemSelectionModel* selectionModel, QObject* parent = nullptr);
+    Selection(Document* document, QObject* parent = nullptr);
 
-    const QList<SelectedItem>& selectedItems() const;
+    const QList<SelectedItem>& selectedItems() const;           // Sorted by type and row
     void setSelectedItems(const QList<SelectedItem>& items);    // Items that don't exist are ignored
 
 signals:
     void selectionChanged();    // Emitted when the selected items have changed, including their rows (e.g. when a selected item was moved)
 
-private:
-    QItemSelectionModel* selectionModel;
-    QList<SelectedItem> currentItems;
-    QVariantList currentIds;        // Ids of the current items, for finding them again after the model was reset
-    QVariantList idsBeforeReset;
+    // Emitted before selectionChanged(), but only if the change was made with setSelectedItems() and not by a change of the bow.
+    // Only needed by TreeSelectionModel, because the tree doesn't show the changed bow yet when selectionChanged() is emitted.
+    void itemsSelected();
 
-    void update();
-    QModelIndex modelIndex(const SelectedItem& item) const;    // Invalid if the item doesn't exist
+private:
+    Document* document;
+    QList<SelectedItem> currentItems;
+
+    bool itemExists(const SelectedItem& item) const;
+    void onBowChanged(const std::optional<BowModel>& previous);
 };

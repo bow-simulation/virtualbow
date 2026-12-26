@@ -1,4 +1,7 @@
 #pragma once
+#include "solver/BowModel.hpp"
+#include <stdexcept>
+#include <variant>
 
 // The top-level items in the model tree and their row indices
 enum TopLevelItem {
@@ -26,3 +29,28 @@ enum ItemType {
     SEGMENT = TopLevelItem::PROFILE,       // Single profile segment under "Profile"
     TOPLEVEL = TopLevelItem::COUNT         // Top level items, which can have other item types as children
 };
+
+// Calls the function with the list of the bow data that contains the items of the given type.
+// This way, everything that works the same for all types only has to be implemented once.
+template<typename Bow, typename Function>
+auto withItems(Bow& bow, ItemType type, Function function) {
+    switch(type) {
+        case ItemType::MATERIAL: return function(bow.section.materials);
+        case ItemType::LAYER:    return function(bow.section.layers);
+        case ItemType::SEGMENT:  return function(bow.profile.segments);
+        default: throw std::invalid_argument("Not a child item type");
+    }
+}
+
+// Id of a child item
+inline ObjectId itemId(const ProfileSegment& segment) {
+    return std::visit([](const auto& segment) { return segment.id; }, segment);
+}
+
+inline ObjectId itemId(const Material& material) {
+    return material.id;
+}
+
+inline ObjectId itemId(const Layer& layer) {
+    return layer.id;
+}

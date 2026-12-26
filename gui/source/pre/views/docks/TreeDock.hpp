@@ -3,19 +3,16 @@
 #include <QTreeWidgetItem>
 
 class Document;
+class Selection;
 class TreeModel;
 class QTreeView;
 class QToolButton;
 class QAction;
 class QMenu;
-class QItemSelectionModel;
 
 class TreeDock: public QDockWidget {
 public:
-    TreeDock(Document* document);
-
-    // Selection of the tree items, which the Selection class makes available to other views
-    QItemSelectionModel* selectionModel() const;
+    TreeDock(Document* document, Selection* selection);
 
 private:
     TreeModel* model;

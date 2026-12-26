@@ -150,8 +150,8 @@ MainWindow::MainWindow()
     this->setCorner(Qt::BottomLeftCorner, Qt::LeftDockWidgetArea);
     this->setCorner(Qt::BottomRightCorner, Qt::RightDockWidgetArea);
 
-    auto treeDock = new TreeDock(document);
-    auto selection = new Selection(treeDock->selectionModel(), this);
+    auto selection = new Selection(document, this);
+    auto treeDock = new TreeDock(document, selection);
     auto limbView = new LimbView(document, selection);
     auto editDock = new EditDock(document, selection);
     auto plotDock = new PlotDock(document, selection);

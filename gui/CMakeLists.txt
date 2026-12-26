@@ -75,6 +75,8 @@ add_executable(
     source/pre/models/TableModel.hpp
     source/pre/models/TreeModel.cpp
     source/pre/models/TreeModel.hpp
+    source/pre/models/TreeSelectionModel.cpp
+    source/pre/models/TreeSelectionModel.hpp
     source/pre/models/units/Quantity.cpp
     source/pre/models/units/Quantity.hpp
     source/pre/models/units/Unit.cpp

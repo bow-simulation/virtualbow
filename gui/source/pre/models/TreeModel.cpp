@@ -47,36 +47,12 @@ static ItemInfo itemInfo(const Layer& layer) {
     return { name, "User-defined layer \"" + name + "\"", ":/icons/model-layer.svg" };
 }
 
-static ObjectId itemId(const ProfileSegment& segment) {
-    return std::visit([](const auto& segment) { return segment.id; }, segment);
-}
-
-static ObjectId itemId(const Material& material) {
-    return material.id;
-}
-
-static ObjectId itemId(const Layer& layer) {
-    return layer.id;
-}
-
 // Name of an item type as used in the undo texts
 static QString typeName(ItemType type) {
     switch(type) {
         case ItemType::MATERIAL: return "material";
         case ItemType::LAYER:    return "layer";
         case ItemType::SEGMENT:  return "segment";
-        default: throw std::invalid_argument("Not a child item type");
-    }
-}
-
-// Calls the function with the list of the bow data that contains the items of the given type.
-// This way, everything that works the same for all types only has to be implemented once.
-template<typename Bow, typename Function>
-static auto withItems(Bow& bow, ItemType type, Function function) {
-    switch(type) {
-        case ItemType::MATERIAL: return function(bow.section.materials);
-        case ItemType::LAYER:    return function(bow.section.layers);
-        case ItemType::SEGMENT:  return function(bow.profile.segments);
         default: throw std::invalid_argument("Not a child item type");
     }
 }
@@ -313,12 +289,6 @@ QVariant TreeModel::data(const QModelIndex& index, int role) const {
 
     ItemType type = itemType(index);
     int row = index.row();
-
-    if(role == IdRole) {
-        return (type == ItemType::TOPLEVEL)
-            ? QVariant(row)
-            : withItems(bow(), type, [&](auto& items) { return QVariant::fromValue(itemId(items[row])); });
-    }
 
     ItemInfo info = (type == ItemType::TOPLEVEL)
         ? topLevelInfo(row)

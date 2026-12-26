@@ -1,44 +1,33 @@
 #include "Selection.hpp"
-#include "TreeModel.hpp"
-#include <QItemSelectionModel>
+#include "Document.hpp"
+#include <algorithm>
 
-static SelectedItem toItem(const QModelIndex& index) {
-    return SelectedItem {
-        .type = static_cast<ItemType>(index.internalId()),
-        .row = index.row()
-    };
-}
+// Finds an item of the previous bow in the current one by its id, since its row might have changed. Empty if it no longer exists.
+static std::optional<SelectedItem> findItem(const SelectedItem& item, const BowModel& previous, const BowModel& current) {
+    if(item.type == ItemType::TOPLEVEL) {
+        return item;    // Always in the same place
+    }
 
-Selection::Selection(QItemSelectionModel* selectionModel, QObject* parent):
-    QObject(parent),
-    selectionModel(selectionModel)
-{
-    const QAbstractItemModel* model = selectionModel->model();
+    ObjectId id = withItems(previous, item.type, [&](const auto& items) { return itemId(items[item.row]); });
 
-    // The selection model has no signal for when only the rows of the selected items change, so the model has to be observed as well
-    QObject::connect(selectionModel, &QItemSelectionModel::selectionChanged, this, &Selection::update);
-    QObject::connect(model, &QAbstractItemModel::rowsInserted, this, &Selection::update);
-    QObject::connect(model, &QAbstractItemModel::rowsRemoved, this, &Selection::update);
-    QObject::connect(model, &QAbstractItemModel::rowsMoved, this, &Selection::update);
-
-    // Keep the selection when the model is reset, e.g. by undo/redo of structural changes. It is cleared before the reset, closing any
-    // editors of items that might no longer exist, since the reset itself would clear it without a selection changed signal.
-    // Afterwards it is restored for the items that still exist, which are found by their id because their rows might have changed.
-    QObject::connect(model, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
-        idsBeforeReset = currentIds;
-        this->selectionModel->clearSelection();
-    });
-    QObject::connect(model, &QAbstractItemModel::modelReset, this, [this, model] {
-        QList<SelectedItem> items;
-        for(const QVariant& id: idsBeforeReset) {
-            for(const QModelIndex& index: model->match(model->index(0, 0), TreeModel::IdRole, id, 1, Qt::MatchExactly | Qt::MatchRecursive)) {
-                items.append(toItem(index));
+    return withItems(current, item.type, [&](const auto& items) -> std::optional<SelectedItem> {
+        for(int row = 0; row < static_cast<int>(items.size()); ++row) {
+            if(itemId(items[row]) == id) {
+                return SelectedItem{ .type = item.type, .row = row };
             }
         }
-        setSelectedItems(items);
+        return std::nullopt;
     });
+}
 
-    update();
+Selection::Selection(Document* document, QObject* parent):
+    QObject(parent),
+    document(document)
+{
+    // A newly opened document starts without selected items
+    QObject::connect(document, &Document::opened, this, [this] { setSelectedItems({}); });
+
+    QObject::connect(document, &Document::bowChanged, this, &Selection::onBowChanged);
 }
 
 const QList<SelectedItem>& Selection::selectedItems() const {
@@ -46,36 +35,44 @@ const QList<SelectedItem>& Selection::selectedItems() const {
 }
 
 void Selection::setSelectedItems(const QList<SelectedItem>& items) {
-    QItemSelection selection;
+    QList<SelectedItem> newItems;
     for(const SelectedItem& item: items) {
-        QModelIndex index = modelIndex(item);
-        if(index.isValid()) {
-            selection.select(index, index);
+        if(itemExists(item) && !newItems.contains(item)) {
+            newItems.append(item);
         }
     }
+    std::ranges::sort(newItems);
 
-    if(!selection.isEmpty()) {
-        selectionModel->setCurrentIndex(selection.indexes().first(), QItemSelectionModel::NoUpdate);
+    if(newItems != currentItems) {
+        currentItems = newItems;
+        emit itemsSelected();
+        emit selectionChanged();
     }
-    selectionModel->select(selection, QItemSelectionModel::ClearAndSelect);
 }
 
-QModelIndex Selection::modelIndex(const SelectedItem& item) const {
-    const QAbstractItemModel* model = selectionModel->model();
-    QModelIndex parent = (item.type != ItemType::TOPLEVEL) ? model->index(item.type, 0) : QModelIndex();    // The type of a child item is the row of its parent
-    return model->index(item.row, 0, parent);
-}
-
-void Selection::update() {
-    QList<SelectedItem> items;
-    currentIds.clear();
-    for(const QModelIndex& index: selectionModel->selectedIndexes()) {
-        items.append(toItem(index));
-        currentIds.append(index.data(TreeModel::IdRole));
+bool Selection::itemExists(const SelectedItem& item) const {
+    if(!document->hasBow()) {
+        return false;
     }
 
-    if(items != currentItems) {
-        currentItems = items;
+    int count = (item.type == ItemType::TOPLEVEL)
+        ? TopLevelItem::COUNT
+        : withItems(document->getBow(), item.type, [](const auto& items) { return static_cast<int>(items.size()); });
+
+    return item.row >= 0 && item.row < count;
+}
+
+void Selection::onBowChanged(const std::optional<BowModel>& previous) {
+    QList<SelectedItem> newItems;
+    for(const SelectedItem& item: currentItems) {    // Empty if there was no bow before
+        if(auto found = findItem(item, *previous, document->getBow())) {
+            newItems.append(*found);
+        }
+    }
+    std::ranges::sort(newItems);
+
+    if(newItems != currentItems) {
+        currentItems = newItems;
         emit selectionChanged();
     }
 }
