@@ -34,7 +34,7 @@ PlotDock::PlotDock(Document* document, Selection* selection):
             SelectedItem item = selection->selectedItems().first();
 
             if(item.type == ItemType::LAYER) {
-                showLayerPlot(selection->modelIndex(item));
+                showLayerPlot(document->getBow().section.layers[item.row].id);
                 return;
             }
 
@@ -85,25 +85,12 @@ void PlotDock::showWidthPlot() {
     showPlot(widthPlot);
 }
 
-void PlotDock::showLayerPlot(QPersistentModelIndex index) {
-    // Remove invalid model indices and delete their associated plots (for example after model reset)
-    layerPlots.removeIf([](std::pair<QPersistentModelIndex, HeightPlotView*> pair) {
-        if(!pair.first.isValid()) {
-            pair.second->deleteLater();
-            return true;
-        }
-        else {
-            return false;
-        }
-    });
-
-    // Check if a plot for the model index exists, create a new one if not
-    if(!layerPlots.contains(index)) {
-        layerPlots.insert(index, new HeightPlotView(document, index));
+void PlotDock::showLayerPlot(ObjectId layerId) {
+    if(!layerPlots.contains(layerId)) {
+        layerPlots.insert(layerId, new HeightPlotView(document, layerId));
     }
 
-    // Show plot for model index
-    showPlot(layerPlots[index]);
+    showPlot(layerPlots[layerId]);
 }
 
 void PlotDock::removePlots() {

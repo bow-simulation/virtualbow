@@ -1,16 +1,17 @@
 #pragma once
 #include "pre/widgets/PlotWidget.hpp"
+#include "solver/ObjectId.hpp"
 
 class Document;
 class QCPGraph;
 
 class HeightPlotView: public PlotWidget {
 public:
-    HeightPlotView(Document* document, QPersistentModelIndex index);
+    HeightPlotView(Document* document, ObjectId layerId);
 
 private:
     Document* document;
-    QPersistentModelIndex index;
+    ObjectId layerId;
 
     QCPGraph* graphLine;
     QCPGraph* graphPoints;

@@ -14,6 +14,10 @@ class TreeModel: public QAbstractItemModel {
     Q_OBJECT
 
 public:
+    // Additional data role for the id of an item, by which it can be found again when its row has changed.
+    // Top-level items are always in the same place and have their row as id.
+    static const int IdRole = Qt::UserRole;
+
     TreeModel(Document* document, QObject* parent = nullptr);
 
     // Insert a new item with default values at the given row

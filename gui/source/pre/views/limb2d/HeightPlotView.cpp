@@ -2,10 +2,11 @@
 #include "Colors.hpp"
 #include "pre/models/Document.hpp"
 #include "pre/models/units/UnitSystem.hpp"
+#include <algorithm>
 
-HeightPlotView::HeightPlotView(Document* document, QPersistentModelIndex index):
+HeightPlotView::HeightPlotView(Document* document, ObjectId layerId):
     document(document),
-    index(index)
+    layerId(layerId)
 {
     // Line
     graphLine = addGraph();
@@ -46,10 +47,17 @@ HeightPlotView::HeightPlotView(Document* document, QPersistentModelIndex index):
 }
 
 void HeightPlotView::updatePlot() {
-    // Do nothing if the view is no longer associated with a valid model index
-    if(!index.isValid()) {
+    if(!document->hasBow()) {
         return;
     }
+
+    // Find the current position of the layer and do nothing if it doesn't exist, e.g. because it was removed
+    const auto& layers = document->getBow().section.layers;
+    auto layer = std::ranges::find(layers, layerId, &Layer::id);
+    if(layer == layers.end()) {
+        return;
+    }
+    int iLayer = static_cast<int>(layer - layers.begin());
 
     // Y axis always shows the width in length units
     yAxis->setLabel("Thickness " + Quantities::length.getUnit().getLabel());
@@ -57,8 +65,6 @@ void HeightPlotView::updatePlot() {
     graphLine->data()->clear();
     graphPoints->data()->clear();
     graphSelected->data()->clear();
-
-    int iLayer = index.row();    // Layer index comes from row of the model index
 
     if(document->hasGeometry()) {
         // If the geometry is valid, the x axis shows the length in length units
@@ -79,21 +85,19 @@ void HeightPlotView::updatePlot() {
 
         // Points
         double length = document->getGeometry().length.back();     // Total length for scaling of the control points
-        const Layer& layer = document->getBow().section.layers[iLayer];
-        for(auto& point: layer.height) {
+        for(auto& point: layer->height) {
             graphPoints->addData(
                 Quantities::length.getUnit().fromBase(length*point[0]),
                 Quantities::length.getUnit().fromBase(point[1])
             );
         }
     }
-    else if(document->hasBow()) {
+    else {
         // If the geometry is invalid, the x axis shows the length in relative units, so that the control points can still be shown
         xAxis->setLabel("Length " + Quantities::ratio.getUnit().getLabel());
 
         // Points
-        const Layer& layer = document->getBow().section.layers[iLayer];
-        for(auto& point: layer.height) {
+        for(auto& point: layer->height) {
             graphPoints->addData(
                 Quantities::ratio.getUnit().fromBase(point[0]),
                 Quantities::length.getUnit().fromBase(point[1])

@@ -47,6 +47,18 @@ static ItemInfo itemInfo(const Layer& layer) {
     return { name, "User-defined layer \"" + name + "\"", ":/icons/model-layer.svg" };
 }
 
+static ObjectId itemId(const ProfileSegment& segment) {
+    return std::visit([](const auto& segment) { return segment.id; }, segment);
+}
+
+static ObjectId itemId(const Material& material) {
+    return material.id;
+}
+
+static ObjectId itemId(const Layer& layer) {
+    return layer.id;
+}
+
 // Name of an item type as used in the undo texts
 static QString typeName(ItemType type) {
     switch(type) {
@@ -73,14 +85,13 @@ static ItemType itemType(const QModelIndex& index) {
     return static_cast<ItemType>(index.internalId());
 }
 
-// Whether two bows look the same in the tree, which shows the names of materials and layers and the types of the segments
+// Whether two bows have the same items in the tree, shown with the same names
 static bool hasSameStructure(const BowModel& a, const BowModel& b) {
-    auto sameName = [](const auto& a, const auto& b) { return a.name == b.name; };
-    auto sameType = [](const auto& a, const auto& b) { return a.index() == b.index(); };
+    auto sameItem = [](const auto& a, const auto& b) { return itemId(a) == itemId(b) && itemInfo(a).name == itemInfo(b).name; };
 
-    return std::ranges::equal(a.section.materials, b.section.materials, sameName)
-        && std::ranges::equal(a.section.layers, b.section.layers, sameName)
-        && std::ranges::equal(a.profile.segments, b.profile.segments, sameType);
+    return std::ranges::equal(a.section.materials, b.section.materials, sameItem)
+        && std::ranges::equal(a.section.layers, b.section.layers, sameItem)
+        && std::ranges::equal(a.profile.segments, b.profile.segments, sameItem);
 }
 
 TreeModel::TreeModel(Document* document, QObject* parent):
@@ -302,6 +313,12 @@ QVariant TreeModel::data(const QModelIndex& index, int role) const {
 
     ItemType type = itemType(index);
     int row = index.row();
+
+    if(role == IdRole) {
+        return (type == ItemType::TOPLEVEL)
+            ? QVariant(row)
+            : withItems(bow(), type, [&](auto& items) { return QVariant::fromValue(itemId(items[row])); });
+    }
 
     ItemInfo info = (type == ItemType::TOPLEVEL)
         ? topLevelInfo(row)

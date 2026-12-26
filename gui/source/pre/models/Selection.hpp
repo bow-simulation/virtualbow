@@ -1,10 +1,11 @@
 #pragma once
 #include "pre/models/ItemType.hpp"
 #include <QObject>
-#include <QModelIndex>
+#include <QVariant>
 #include <QList>
 
 class QItemSelectionModel;
+class QModelIndex;
 
 // An item of the model tree, identified by its type and its row among the items of that type
 struct SelectedItem {
@@ -27,17 +28,15 @@ public:
     const QList<SelectedItem>& selectedItems() const;
     void setSelectedItems(const QList<SelectedItem>& items);    // Items that don't exist are ignored
 
-    // Model index of an item or an invalid one if it doesn't exist. Only needed for keeping track of an
-    // item independently of the selection, by storing the index as a QPersistentModelIndex.
-    QModelIndex modelIndex(const SelectedItem& item) const;
-
 signals:
     void selectionChanged();    // Emitted when the selected items have changed, including their rows (e.g. when a selected item was moved)
 
 private:
     QItemSelectionModel* selectionModel;
     QList<SelectedItem> currentItems;
-    QList<SelectedItem> itemsBeforeReset;
+    QVariantList currentIds;        // Ids of the current items, for finding them again after the model was reset
+    QVariantList idsBeforeReset;
 
     void update();
+    QModelIndex modelIndex(const SelectedItem& item) const;    // Invalid if the item doesn't exist
 };

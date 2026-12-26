@@ -1,4 +1,5 @@
 #pragma once
+#include "ObjectId.hpp"
 #include <nlohmann/json.hpp>
 #include <vector>
 #include <array>
@@ -143,7 +144,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 )
 
 struct Line {
+    ObjectId id;
     double length;
+
     bool operator==(const Line&) const = default;
 };
 
@@ -153,8 +156,10 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 )
 
 struct Arc {
+    ObjectId id;
     double length;
     double radius;
+
     bool operator==(const Arc&) const = default;
 };
 
@@ -165,9 +170,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 )
 
 struct Spiral {
+    ObjectId id;
     double length;
     double radius_start;
     double radius_end;
+
     bool operator==(const Spiral&) const = default;
 };
 
@@ -179,7 +186,9 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 )
 
 struct Spline {
+    ObjectId id;
     std::vector<std::array<double, 2>> points;
+
     bool operator==(const Spline&) const = default;
 };
 
@@ -215,6 +224,7 @@ void to_json(nlohmann::json& obj, const LayerAlignment& input);
 void from_json(const nlohmann::json& obj, LayerAlignment& output);
 
 struct Material {
+    ObjectId id;
     std::string name;
     std::string color;
     double density;
@@ -223,6 +233,7 @@ struct Material {
     double tensile_strength;
     double compressive_strength;
     double margin_of_safety;
+
     bool operator==(const Material&) const = default;
 };
 
@@ -239,9 +250,11 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 )
 
 struct Layer {
+    ObjectId id;
     std::string name;
     std::string material;
     Height height;
+
     bool operator==(const Layer&) const = default;
 };
 
