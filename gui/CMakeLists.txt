@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.22)
 project(virtualbow)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,8 +34,19 @@ set(CMAKE_AUTORCC ON)
 configure_file(source/AppInfo.hpp.in ${CMAKE_BINARY_DIR}/AppInfo.hpp)
 include_directories(source ${PROJECT_BINARY_DIR})
 
+# Target: Rust solver
+# Corrosion makes the solver crates available as the CMake targets virtualbow_ffi (static library) and virtualbow_cli (executable).
+include(FetchContent)
+FetchContent_Declare(Corrosion GIT_REPOSITORY https://github.com/corrosion-rs/corrosion.git GIT_TAG v0.6.1)
+FetchContent_MakeAvailable(Corrosion)
+
+corrosion_import_crate(
+    MANIFEST_PATH ${CMAKE_CURRENT_SOURCE_DIR}/../solver/Cargo.toml
+    CRATES virtualbow_ffi virtualbow_cli
+    PROFILE release    # Always use the optimized solver, since it is very slow in debug mode
+)
+
 include_directories("../solver/virtualbow_ffi")
-link_directories("../solver/target/release")
 
 # Target: Solver library
 
@@ -47,7 +58,6 @@ add_library(
 )
 
 target_link_libraries(virtualbow-lib virtualbow_ffi nlohmann_json::nlohmann_json)
-target_link_libraries(virtualbow-lib $<$<PLATFORM_ID:Windows>:ws2_32.lib;Userenv.lib;ntdll.lib;synchronization.lib;>)  # Add missing Windows libraries
 
 # Target: Gui executable
 
@@ -240,16 +250,14 @@ set_target_properties(
 )
 
 # Target: Solver executable (Rust)
-# Invokes Cargo to build the release version of the solver and copies the executable into the application directory
-# https://stackoverflow.com/a/50027621/10489834
+# Copies the solver executable built by Cargo next to the GUI executable, using the name of the application
 
-add_custom_target(${APPLICATION_NAME_CLI})
-add_custom_command(
-    TARGET ${APPLICATION_NAME_CLI}
-    COMMAND cargo build --release --manifest-path=${CMAKE_CURRENT_SOURCE_DIR}/../solver/Cargo.toml
-    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../solver/target/release/virtualbow_cli ${CMAKE_BINARY_DIR}/application/${APPLICATION_NAME_CLI} ||
-            ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/../solver/target/release/virtualbow_cli.exe ${CMAKE_BINARY_DIR}/application/${APPLICATION_NAME_CLI}.exe
+add_custom_target(
+    ${APPLICATION_NAME_CLI}
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${APPLICATION_NAME_GUI}>
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:virtualbow_cli> $<TARGET_FILE_DIR:${APPLICATION_NAME_GUI}>/${APPLICATION_NAME_CLI}${CMAKE_EXECUTABLE_SUFFIX}
 )
+add_dependencies(${APPLICATION_NAME_CLI} virtualbow_cli)
 
 # Platform-specific build targets
 

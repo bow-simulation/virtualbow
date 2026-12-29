@@ -1,7 +1,6 @@
 # Build an .app bundle as the main target, specify metadata and resource files
 set_target_properties(
     ${APPLICATION_NAME_GUI}
-    ${APPLICATION_NAME_CLI}
     PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG ${CMAKE_BINARY_DIR}/application/VirtualBow.app/Contents/MacOS
     RUNTIME_OUTPUT_DIRECTORY_RELEASE ${CMAKE_BINARY_DIR}/application/VirtualBow.app/Contents/MacOS

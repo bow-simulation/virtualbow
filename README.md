@@ -27,13 +27,16 @@ On Linux this feature requires some additional dependencies [as documented in th
 
 The GUI application, consisting of a model editor and a result viewer, is located under [gui/](gui/).
 
-Building it requires, in addition to the solver's requirements, CMake, a C++17 compiler and the following external dependencies:
+Building it requires, in addition to the solver's requirements, CMake 3.22 or newer, a C++20 compiler and the following external dependencies:
 
 * [Qt 6.2.4](https://www.qt.io/)
 * [Boost 1.79.0](https://www.boost.org/)
 * [Catch 2.13.9](https://www.boost.org/)
 * [Eigen 3.4.0](http://eigen.tuxfamily.org/)
 * [Json 3.10.5](https://github.com/nlohmann/json)
+
+The solver is built automatically as part of the GUI build with [Corrosion](https://github.com/corrosion-rs/corrosion), which CMake downloads during configuration.
+The Rust toolchain has to match the C++ compiler, e.g. `x86_64-pc-windows-gnu` for MinGW and `x86_64-pc-windows-msvc` for MSVC.
 
 Also used are [QCustomPlot](https://www.qcustomplot.com/) and [Calculate](https://github.com/newlawrence/Calculate), but those are already included in the repository.
 The version numbers are just the ones currently used, other/newer versions might work too.
