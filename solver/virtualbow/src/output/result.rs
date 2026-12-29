@@ -180,8 +180,10 @@ pub struct LimbInfo {
     pub heights: Vec<Vec<f64>>,
 
     pub position_eval: Vec<[f64; 3]>,       // Eval points of the profile curve (x, y, φ)
-    pub position_control: Vec<[f64; 3]>,    // Control points of the profile curve (x, y, φ)
+    pub position_control: Vec<[f64; 3]>,    // Control points of the profile curve (x, y, φ), starting with the ones at the segment bounds
     pub curvature_eval: Vec<f64>,                  // Curvature at the eval points of the profile curve
+
+    pub segment_bounds: Vec<f64>,        // Arc lengths at which the segments of the profile curve start and end (number of segments + 1)
 
     pub pivot_point: f64,                // Position of the pivot point
 

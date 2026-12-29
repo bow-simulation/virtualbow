@@ -48,6 +48,7 @@ struct LimbInfo {
     std::vector<std::array<double, 3>> position_eval;
     std::vector<std::array<double, 3>> position_control;
     std::vector<double> curvature_eval;
+    std::vector<double> segment_bounds;
     std::vector<double> width;
     std::vector<double> height;
     std::vector<std::vector<double>> bounds;
@@ -64,6 +65,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     position_eval,
     position_control,
     curvature_eval,
+    segment_bounds,
     width,
     height,
     bounds,

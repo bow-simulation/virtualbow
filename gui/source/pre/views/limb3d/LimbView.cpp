@@ -158,11 +158,11 @@ void LimbView::updateView() {
     }
 
     if(document->hasBow()) {
-        materialLegend->setData(document->getBow().section, selectedMaterials());
+        materialLegend->setData(document->getBow().section, selection->selectedRows(ItemType::MATERIAL));
 
         makeCurrent();    // For deleting the previous models
         if(document->hasGeometry()) {
-            LimbMesh mesh(document->getGeometry(), layerColors(), selectedLayers());
+            LimbMesh mesh(document->getGeometry(), layerColors(), highlightedLayers(), selection->selectedRows(ItemType::SEGMENT));
             limb_right = std::make_unique<Model>(mesh.faces_right);
             limb_left = std::make_unique<Model>(mesh.faces_left);
         }
@@ -188,20 +188,8 @@ std::vector<QColor> LimbView::layerColors() const {
     return colors;
 }
 
-// Indices of the selected materials
-QList<int> LimbView::selectedMaterials() const {
-    QList<int> indices;
-    for(const SelectedItem& item: selection->selectedItems()) {
-        if(item.type == ItemType::MATERIAL) {
-            indices.append(item.row);
-        }
-    }
-
-    return indices;
-}
-
 // Indices of the layers to be shown as selected, which is the case if either they or their material are selected
-QList<int> LimbView::selectedLayers() const {
+QList<int> LimbView::highlightedLayers() const {
     const auto& section = document->getBow().section;
     QList<int> indices;
 

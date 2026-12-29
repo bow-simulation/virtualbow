@@ -16,6 +16,7 @@ public:
 
 private:
     Document* document;
+    Selection* selection;
     QLabel* placeholder;
 
     // The plots are created when they are first needed and then kept, so that they don't lose their settings (zoom, visible nodes, etc.)

@@ -3,19 +3,22 @@
 #include "Colors.hpp"
 #include <QVector3D>
 #include <QColor>
+#include <algorithm>
 #include <array>
 
-LimbMesh::LimbMesh(const LimbInfo& geometry, const std::vector<QColor>& layerColors, const QList<int>& selectedLayers)
+LimbMesh::LimbMesh(const LimbInfo& geometry, const std::vector<QColor>& layerColors, const QList<int>& selectedLayers, const QList<int>& selectedProfileSegments)
     : faces_right(GL_QUADS),
       faces_left(GL_QUADS)
 {
     size_t nLayers = geometry.heights[0].size();
     size_t nSegments = geometry.heights.size() - 1;
 
-    std::vector<QColor> colors(nLayers);
+    // Colors of the layers outside and inside of the selected profile segments
+    std::vector<QColor> regularColors(nLayers);
     for(size_t i = 0; i < nLayers; ++i) {
-        colors[i] = selectedLayers.contains(i) ? SELECTION_COLOR : layerColors[i];
+        regularColors[i] = selectedLayers.contains(i) ? SELECTION_COLOR : layerColors[i];
     }
+    const std::vector<QColor> selectedColors(nLayers, SELECTION_COLOR);
 
     // Transition points between layers at the left and right of the previous and next cross section
     std::vector<QVector3D> points_l_prev(nLayers + 1);
@@ -48,6 +51,13 @@ LimbMesh::LimbMesh(const LimbInfo& geometry, const std::vector<QColor>& layerCol
             points_l_prev[j] = center_prev - 0.5*w_prev*normal_w_prev + y_prev[j]*normal_h_prev;
             points_l_next[j] = center_next - 0.5*w_next*normal_w_next + y_next[j]*normal_h_next;
         }
+
+        // Decided by the middle between the two cross sections, which are close enough to each other for the exact boundary not to matter
+        double middle = 0.5*(geometry.length[iSegment] + geometry.length[iSegment + 1]);
+        bool selected = std::ranges::any_of(selectedProfileSegments, [&](int i) {
+            return middle > geometry.segment_bounds[i] && middle < geometry.segment_bounds[i + 1];
+        });
+        const std::vector<QColor>& colors = selected ? selectedColors : regularColors;
 
         // Sides
         for(size_t iLayer = 0; iLayer < nLayers; ++iLayer) {

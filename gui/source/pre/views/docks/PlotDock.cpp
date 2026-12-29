@@ -5,6 +5,7 @@
 #include "pre/views/limb2d/HeightPlotView.hpp"
 #include "pre/views/limb2d/ProfilePlotView.hpp"
 #include <QLabel>
+#include <algorithm>
 
 class PlaceholderLabel: public QLabel {
 public:
@@ -20,6 +21,7 @@ public:
 
 PlotDock::PlotDock(Document* document, Selection* selection):
     document(document),
+    selection(selection),
     placeholder(new PlaceholderLabel()),
     profilePlot(nullptr),
     widthPlot(nullptr)
@@ -29,9 +31,22 @@ PlotDock::PlotDock(Document* document, Selection* selection):
     this->setFeatures(QDockWidget::NoDockWidgetFeatures);
     this->setWidget(placeholder);
 
+    // Decide which plot is shown depending on the current selection
     QObject::connect(selection, &Selection::selectionChanged, this, [=, this] {
-        if(selection->selectedItems().size() == 1) {
-            SelectedItem item = selection->selectedItems().first();
+        const QList<SelectedItem>& items = selection->selectedItems();
+
+        // The profile plot can show any number of selected segments
+        bool isProfile = std::ranges::all_of(items, [](const SelectedItem& item) {
+            return item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::PROFILE} || item.type == ItemType::SEGMENT;
+        });
+
+        if(!items.isEmpty() && isProfile) {
+            showProfilePlot();
+            return;
+        }
+
+        if(items.size() == 1) {
+            SelectedItem item = items.first();
 
             if(item.type == ItemType::LAYER) {
                 showLayerPlot(document->getBow().section.layers[item.row].id);
@@ -40,11 +55,6 @@ PlotDock::PlotDock(Document* document, Selection* selection):
 
             if(item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::WIDTH}) {
                 showWidthPlot();
-                return;
-            }
-
-            if(item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::PROFILE} || item.type == ItemType::SEGMENT) {
-                showProfilePlot();
                 return;
             }
         }
@@ -71,7 +81,7 @@ void PlotDock::showPlaceholder() {
 
 void PlotDock::showProfilePlot() {
     if(profilePlot == nullptr) {
-        profilePlot = new ProfilePlotView(document);
+        profilePlot = new ProfilePlotView(document, selection);
     }
 
     showPlot(profilePlot);

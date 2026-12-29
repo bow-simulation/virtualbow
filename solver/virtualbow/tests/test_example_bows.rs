@@ -52,7 +52,7 @@ fn check_output(plotter: &mut Plotter, model: &BowModel) {
 // Checks the properties of the common output, i.e. the outputs that are independent of the simulation mode
 fn check_common_output(model: &BowModel, output: &BowResult) {
     let Common { limb, layers, power_stroke, string_length, string_stiffness, string_mass, limb_mass } = &output.common;
-    let LimbInfo { length, position_eval, position_control: _, curvature_eval: _, width, height, bounds, ratio: _, heights: _, pivot_point: _ } = &limb;    // TODO: Come back to this once the contents of this struct are finalized
+    let LimbInfo { length, position_eval, position_control, curvature_eval: _, segment_bounds, width, height, bounds, ratio: _, heights: _, pivot_point: _ } = &limb;    // TODO: Come back to this once the contents of this struct are finalized
 
     // There must be as many lengths as there are limb evaluation points defined in the model
     // Lengths must be sorted in strictly ascending order and start at zero
@@ -65,6 +65,17 @@ fn check_common_output(model: &BowModel, output: &BowResult) {
     assert!(width.len() == model.settings.num_limb_sample_points);
     assert!(height.len() == model.settings.num_limb_sample_points);
     assert!(bounds.len() == model.settings.num_limb_sample_points);
+
+    // Segment bounds must match the number of segments defined in the model and divide the whole length in ascending order
+    assert!(segment_bounds.len() == model.profile.segments.len() + 1);
+    assert!(segment_bounds.iter().tuple_windows().all(|(a, b)| a < b));
+    assert!(segment_bounds[0] == 0.0);
+    assert_abs_diff_eq!(segment_bounds.last().unwrap(), length.last().unwrap(), epsilon=1e-9);
+
+    // The control points must start with the ones at the segment bounds, of which the first and last are the ends of the limb
+    assert!(position_control.len() >= segment_bounds.len());
+    assert_abs_diff_eq!(position_control[0][..], position_eval[0][..], epsilon=1e-9);
+    assert_abs_diff_eq!(position_control[segment_bounds.len() - 1][..], position_eval.last().unwrap()[..], epsilon=1e-9);
 
     // Width and height must be strictly positive
     assert!(width.iter().all(|&w| w > 0.0));

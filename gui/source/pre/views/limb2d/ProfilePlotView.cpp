@@ -1,13 +1,15 @@
 #include "ProfilePlotView.hpp"
 #include "Colors.hpp"
 #include "pre/models/Document.hpp"
+#include "pre/models/Selection.hpp"
 #include "pre/models/units/UnitSystem.hpp"
 
 // Magic number, determines offset of the curvature outline (fraction of curve length)
 const double CURVATURE_SCALING  = 0.05;
 
-ProfilePlotView::ProfilePlotView(Document* document):
-    document(document)
+ProfilePlotView::ProfilePlotView(Document* document, Selection* selection):
+    document(document),
+    selection(selection)
 {
     this->setAspectPolicy(PlotWidget::SCALE_Y);
 
@@ -16,11 +18,20 @@ ProfilePlotView::ProfilePlotView(Document* document):
     curveLine->setName("Line");
     curveLine->setPen({PRIMARY_COLOR, 2});
 
+    // Line of the selected segments, drawn on top of the regular one. Without a name, so that it isn't exported.
+    curveLineSelected = new QCPCurve(this->xAxis, this->yAxis);
+    curveLineSelected->setPen({SELECTION_COLOR, 2});
+
     // Control points
     curveNodes = new QCPCurve(this->xAxis, this->yAxis);
     curveNodes->setName("Points");
     curveNodes->setScatterStyle({QCPScatterStyle::ssSquare, PRIMARY_COLOR, 8});
     curveNodes->setLineStyle(QCPCurve::lsNone);
+
+    // Control points at the start and end of the selected segments, same as above
+    curveNodesSelected = new QCPCurve(this->xAxis, this->yAxis);
+    curveNodesSelected->setScatterStyle({QCPScatterStyle::ssSquare, SELECTION_COLOR, 8});
+    curveNodesSelected->setLineStyle(QCPCurve::lsNone);
 
     // Curvature visualization
     QColor curvatureColor = PRIMARY_COLOR;
@@ -55,9 +66,13 @@ ProfilePlotView::ProfilePlotView(Document* document):
     contextMenu()->insertAction(before, action_show_nodes);
     contextMenu()->insertSeparator(before);
 
-    // Update on unit and geometry changes
+    // Update on unit, geometry and selection changes
     QObject::connect(&Quantities::length, &Quantity::unitChanged, this, &ProfilePlotView::updatePlot);
     QObject::connect(document, &Document::geometryChanged, this, &ProfilePlotView::updatePlot);
+    QObject::connect(selection, &Selection::selectionChanged, this, [this] {
+        updateSelection();
+        replot();
+    });
 
     // Initial update
     updatePlot();
@@ -113,40 +128,54 @@ void ProfilePlotView::updatePlot() {
         }
     }
 
+    updateSelection();
     updateVisibility();
     rescaleAxes();
     replot();
 }
 
 void ProfilePlotView::updateSelection() {
-    /*
-    for(int i = 0; i < segment_curves.size(); ++i) {
-        if(selection.contains(i)) {
-            segment_curves[i]->setPen({SELECTION_COLOR, 2});
-            segment_curves[i]->setScatterSkip(0);
-        }
-        else {
-            segment_curves[i]->setPen({PRIMARY_COLOR, 2});
-            segment_curves[i]->setScatterSkip(0);
-        }
+    // The selected segments and the geometry don't match while the geometry is outdated, e.g. after a segment was removed.
+    // Nothing to do in this case, since the plot is updated again as soon as the new geometry is available.
+    if(document->isGeometryOutdated()) {
+        return;
     }
 
-    for(int i = 0; i < segment_nodes.size(); ++i) {
-        if(selection.contains(i) || selection.contains(i-1)) {
-            segment_nodes[i]->setScatterStyle({QCPScatterStyle::ssSquare, SELECTION_COLOR, 8});
-            segment_nodes[i]->setLineStyle(QCPCurve::lsNone);
-            segment_nodes[i]->setScatterSkip(0);
-        }
-        else {
-            segment_nodes[i]->setScatterStyle({QCPScatterStyle::ssSquare, PRIMARY_COLOR, 8});
-            segment_nodes[i]->setLineStyle(QCPCurve::lsNone);
-            segment_nodes[i]->setScatterSkip(0);
+    curveLineSelected->data()->clear();
+    curveNodesSelected->data()->clear();
+
+    if(document->hasGeometry()) {
+        const LimbInfo& geometry = document->getGeometry();
+
+        auto addPoint = [](QCPCurve* curve, const std::array<double, 3>& point) {
+            curve->addData(
+                Quantities::length.getUnit().fromBase(point[0]),
+                Quantities::length.getUnit().fromBase(point[1])
+            );
+        };
+
+        for(int i: selection->selectedRows(ItemType::SEGMENT)) {
+            const auto& start = geometry.position_control[i];
+            const auto& end = geometry.position_control[i + 1];
+
+            // Exact start and end of the segment with the evaluated points of the curve in between
+            addPoint(curveLineSelected, start);
+            for(size_t j = 0; j < geometry.length.size(); ++j) {
+                if(geometry.length[j] > geometry.segment_bounds[i] && geometry.length[j] < geometry.segment_bounds[i + 1]) {
+                    addPoint(curveLineSelected, geometry.position_eval[j]);
+                }
+            }
+            addPoint(curveLineSelected, end);
+            curveLineSelected->addData(qQNaN(), qQNaN());    // Gap to the next segment
+
+            addPoint(curveNodesSelected, start);
+            addPoint(curveNodesSelected, end);
         }
     }
-    */
 }
 
 void ProfilePlotView::updateVisibility() {
     curveNodes->setVisible(action_show_nodes->isChecked());
+    curveNodesSelected->setVisible(action_show_nodes->isChecked());
     curvatureOutline->setVisible(action_show_curvature->isChecked());
 }

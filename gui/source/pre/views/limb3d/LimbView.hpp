@@ -59,8 +59,7 @@ private:
     void wheelEvent(QWheelEvent* event) override;
 
     std::vector<QColor> layerColors() const;
-    QList<int> selectedMaterials() const;
-    QList<int> selectedLayers() const;
+    QList<int> highlightedLayers() const;
 
     Document* document;
     Selection* selection;

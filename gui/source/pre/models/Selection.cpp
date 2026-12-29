@@ -34,6 +34,17 @@ const QList<SelectedItem>& Selection::selectedItems() const {
     return currentItems;
 }
 
+QList<int> Selection::selectedRows(ItemType type) const {
+    QList<int> rows;
+    for(const SelectedItem& item: currentItems) {
+        if(item.type == type) {
+            rows.append(item.row);
+        }
+    }
+
+    return rows;
+}
+
 void Selection::setSelectedItems(const QList<SelectedItem>& items) {
     QList<SelectedItem> newItems;
     for(const SelectedItem& item: items) {

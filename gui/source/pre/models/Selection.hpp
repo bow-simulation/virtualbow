@@ -26,6 +26,7 @@ public:
     Selection(Document* document, QObject* parent = nullptr);
 
     const QList<SelectedItem>& selectedItems() const;           // Sorted by type and row
+    QList<int> selectedRows(ItemType type) const;               // Rows of the selected items of the given type, sorted
     void setSelectedItems(const QList<SelectedItem>& items);    // Items that don't exist are ignored
 
 signals:

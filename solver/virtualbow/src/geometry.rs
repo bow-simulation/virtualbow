@@ -26,6 +26,7 @@ pub struct DiscreteLimbGeometry {
     pub y_nodes: Vec<DVector<f64>>,          // Layer bounds (back to belly) at nodes (y in cross-section coordinates)
     pub h_nodes: Vec<DVector<f64>>,          // Layer heights (back to belly) at nodes
 
+    pub s_bounds: Vec<f64>,           // Arc lengths at which the segments of the profile curve start and end
     pub p_control: Vec<[f64; 3]>,     // Positions (x, y, φ) of the control points
 
     pub n_eval: Vec<f64>,                    // Relative lengths at which the limb quantities are evaluated
@@ -126,8 +127,11 @@ impl LimbGeometry {
         let p_nodes = s_nodes.iter().map(|&s| self.profile.position(s)).collect_vec();
         let (y_nodes, h_nodes): (Vec<_>, Vec<_>) = n_nodes.iter().map(|&n| self.section.layer_bounds(n)).unzip();
 
-        // Control points of the profile curve, i.e. the nodes between the segments followed by the ones inside of them.
-        // The two are not distinguished and the result is not sorted by arc length, since the control points are only used for visualization.
+        // Boundaries of the profile segments
+        let s_bounds = self.profile.get_nodes().iter().map(|node| node.length).collect_vec();
+
+        // Control points of the profile curve, i.e. the nodes at the segment boundaries followed by the ones inside of the segments.
+        // The result is not sorted by arc length, but the first control points belong to the segment boundaries above.
         //let k_control = s_control.iter().map(|&s| self.profile.curvature(s)).collect_vec();                    // TODO: Implement
         let p_control = self.profile.get_nodes().iter().map(|node| node.position)    // TODO: Make those conversions unnecessary by using a single format for curve points
             .chain(self.profile.get_interior_nodes().iter().copied())
@@ -172,6 +176,7 @@ impl LimbGeometry {
             p_nodes,
             y_nodes,
             h_nodes,
+            s_bounds,
             p_control,
             n_eval,
             s_eval,
@@ -194,6 +199,7 @@ impl DiscreteLimbGeometry {
             position_eval: self.p_eval.clone(),
             position_control: self.p_control.clone(),
             curvature_eval: self.k_eval.clone(),
+            segment_bounds: self.s_bounds.clone(),
             width: self.w_eval.clone(),
             height: self.h_eval.iter().map(|h| h.sum()).collect(),
             bounds: self.y_eval.iter().map(|y| y.data.clone().into()).collect(),    // TODO: Use map_into()
