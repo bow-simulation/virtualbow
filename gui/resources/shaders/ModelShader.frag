@@ -4,7 +4,6 @@ varying vec3 FragPos;
 varying vec3 Normal;
 varying vec3 Color;
 
-uniform vec3 cameraPosition;
 uniform vec3 lightPosition;
 uniform vec3 lightColor;
 uniform float ambientStrength;
@@ -20,7 +19,7 @@ void main()
     float diffuse = max(dot(normal, lightDir), 0.0);
 
     // Specular lighting
-    vec3 viewDir = normalize(cameraPosition - FragPos);
+    vec3 viewDir = vec3(0.0, 0.0, 1.0);    // Constant viewing direction because of parallel projection
     vec3 reflectDir = -reflect(lightDir, normal);
     float specular = pow(max(dot(viewDir, reflectDir), 0.0), materialShininess);
 

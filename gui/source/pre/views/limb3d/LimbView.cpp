@@ -29,6 +29,7 @@ LimbView::LimbView(Document* document, Selection* selection):
     document(document),
     selection(selection),
     materialLegend(new MaterialLegend()),
+    camera(SCENE_SIZE),
     background_shader(nullptr),
     model_shader(nullptr)
 {
@@ -249,20 +250,17 @@ void LimbView::exportImage() {
 }
 
 void LimbView::viewProfile() {
-    rot_x = 0.0f;
-    rot_y = 0.0f;
+    camera.setRotation(ROTATION_PROFILE);
     viewFit();
 }
 
 void LimbView::viewTop() {
-    rot_x = 90.0f;
-    rot_y = 0.0f;
+    camera.setRotation(ROTATION_TOP);
     viewFit();
 }
 
 void LimbView::view3D() {
-    rot_x = DEFAULT_ROT_X;
-    rot_y = DEFAULT_ROT_Y;
+    camera.setRotation(ROTATION_3D);
     viewFit();
 }
 
@@ -272,9 +270,7 @@ void LimbView::viewSymmetric(bool checked) {
 }
 
 void LimbView::viewFit() {
-    shift_x = 0.0f;
-    shift_y = 0.0f;
-    zoom = DEFAULT_ZOOM;
+    camera.resetShiftAndZoom();
     update();
 }
 
@@ -306,7 +302,6 @@ void LimbView::initializeGL() {
     model_shader->link();
 
     model_shader->bind();
-    model_shader->setUniformValue("cameraPosition", CAMERA_POSITION);
     model_shader->setUniformValue("lightPosition", LIGHT_POSITION);
     model_shader->setUniformValue("lightColor", LIGHT_COLOR);
     model_shader->setUniformValue("ambientStrength", MATERIAL_AMBIENT_STRENGTH);
@@ -355,10 +350,16 @@ void LimbView::initializeGL() {
     background = std::make_unique<Model>(background_mesh);
 }
 
+void LimbView::resizeGL(int width, int height) {
+    camera.setViewSize(width, height);
+}
+
 void LimbView::paintGL() {
-    // Draw background
+    // Draw background, without depth so that everything else is in front of it
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);
     background->draw(background_shader);
+    glEnable(GL_DEPTH_TEST);
 
     // Draw limbs, if available
     if(limb_left != nullptr && limb_right != nullptr) {
@@ -367,27 +368,15 @@ void LimbView::paintGL() {
             bounds.extend(limb_left->getBounds());
         }
 
-        QMatrix4x4 m_model;
-        m_model.setToIdentity();
-        m_model.rotate(rot_x, 1.0f, 0.0f, 0.0f);
-        m_model.rotate(rot_y, 0.0f, 1.0f, 0.0f);
-        m_model.scale(1.0f/bounds.diagonal());
+        // Move the center of the geometry to the origin, scale it to the size of the scene and then rotate it
+        QMatrix4x4 m_model = camera.rotationMatrix();
+        m_model.scale(SCENE_SIZE/bounds.diagonal());
         m_model.translate(-bounds.center());
-
-        QMatrix4x4 m_view;
-        m_view.setToIdentity();
-        m_view.lookAt(CAMERA_POSITION, {0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0});
-
-        float aspect_ratio = float(this->height())/this->width();
-        QMatrix4x4 m_projection;
-        m_projection.setToIdentity();
-        m_projection.ortho(-0.5f*zoom + shift_x, 0.5f*zoom + shift_x, (-0.5f*zoom + shift_y)*aspect_ratio, ( 0.5f*zoom + shift_y)*aspect_ratio, 0.01f, 100.0f);
 
         model_shader->bind();
         model_shader->setUniformValue("modelMatrix", m_model);
         model_shader->setUniformValue("normalMatrix", m_model.normalMatrix());
-        model_shader->setUniformValue("viewMatrix", m_view);
-        model_shader->setUniformValue("projectionMatrix", m_projection);
+        model_shader->setUniformValue("projectionMatrix", camera.projectionMatrix());
         model_shader->release();
 
         limb_right->draw(model_shader);
@@ -398,38 +387,24 @@ void LimbView::paintGL() {
 }
 
 void LimbView::mousePressEvent(QMouseEvent *event) {
-    mouse_pos = event->pos();
+    mouse_pos = event->position();
     QOpenGLWidget::mousePressEvent(event);
 }
 
 void LimbView::mouseMoveEvent(QMouseEvent *event) {
-    int delta_x = event->position().x() - mouse_pos.x();
-    int delta_y = event->position().y() - mouse_pos.y();
-
-    if(event->buttons() & Qt::LeftButton)
-    {
-        rot_x += ROT_SPEED*delta_y;
-        rot_y += ROT_SPEED*delta_x;
+    if(event->buttons() & Qt::LeftButton) {
+        camera.rotate(mouse_pos, event->position());
         update();
     }
-    else if(event->buttons() & Qt::MiddleButton)
-    {
-        shift_x -= float(delta_x)/this->width()*zoom;
-        shift_y += float(delta_y)/this->height()*zoom;
+    else if(event->buttons() & Qt::MiddleButton) {
+        camera.shift(mouse_pos, event->position());
         update();
     }
 
-    mouse_pos = event->pos();
+    mouse_pos = event->position();
 }
 
 void LimbView::wheelEvent(QWheelEvent* event) {
-    float mouse_ratio_x = float(event->position().x())/this->width();
-    float mouse_ratio_y = float(event->position().y())/this->height();
-    float delta_zoom = -ZOOM_SPEED*event->angleDelta().y()/120.0f*zoom;    // Dividing by 120 gives the number of 15 degree steps on a standard mouse
-
-    shift_x -= (mouse_ratio_x - 0.5f)*delta_zoom;
-    shift_y += (mouse_ratio_y - 0.5f)*delta_zoom;
-    zoom += delta_zoom;
-
+    camera.zoom(event->position(), event->angleDelta().y()/120.0f);    // Dividing by 120 gives the number of 15 degree steps on a standard mouse
     update();
 }

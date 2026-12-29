@@ -10,7 +10,6 @@ varying vec3 Color;
 
 uniform mat4 modelMatrix;
 uniform mat3 normalMatrix;
-uniform mat4 viewMatrix;
 uniform mat4 projectionMatrix;
 
 void main()
@@ -19,5 +18,5 @@ void main()
     Normal = normalMatrix*modelNormal;
     Color = modelColor;
 
-    gl_Position = projectionMatrix*viewMatrix*modelMatrix*vec4(modelPosition.xyz, 1.0);
+    gl_Position = projectionMatrix*modelMatrix*vec4(modelPosition.xyz, 1.0);
 }

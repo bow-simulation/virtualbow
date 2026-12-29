@@ -1,4 +1,5 @@
 #pragma once
+#include "Camera.hpp"
 #include <QOpenGLWidget>
 #include <QOpenGLExtraFunctions>
 #include <QVector3D>
@@ -21,23 +22,19 @@ private:
     const QColor BACKGROUND_COLOR_1 = QColor::fromHsv(200, 30, 120);
     const QColor BACKGROUND_COLOR_2 = QColor::fromHsv(200, 30, 220);
 
-    const QVector3D CAMERA_POSITION = { 0.0f, 0.0f, 10.0f };
+    const float SCENE_SIZE = 1.0f;    // The geometry is scaled to this size
     const QVector3D LIGHT_POSITION = { 0.0f, 5.0f, 10.0f };
     const QVector3D LIGHT_COLOR = { 1.0f, 1.0f, 1.0f };
-
-    const float CAMERA_NEAR_PLANE = 0.01f;
-    const float CAMERA_FAR_PLANE = 100.0f;
 
     const float MATERIAL_AMBIENT_STRENGTH = 0.3f;
     const float MATERIAL_DIFFUSE_STRENGTH = 0.8f;
     const float MATERIAL_SPECULAR_STRENGTH = 0.2f;
     const float MATERIAL_SHININESS = 32.0f;
 
-    const float DEFAULT_ROT_X = 31.0f;   // Trimetric view
-    const float DEFAULT_ROT_Y = -28.0f;  // Trimetric view
-    const float DEFAULT_ZOOM = 1.05f;
-    const float ZOOM_SPEED = 0.2f;
-    const float ROT_SPEED = 0.15f;
+    const QQuaternion ROTATION_PROFILE = QQuaternion();
+    const QQuaternion ROTATION_TOP = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 90.0f);
+    const QQuaternion ROTATION_3D = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 31.0f)
+                                   *QQuaternion::fromAxisAndAngle(0.0f, 1.0f, 0.0f, -28.0f);    // Trimetric view
 
 public:
     LimbView(Document* document, Selection* selection);
@@ -53,6 +50,7 @@ public:
 
 private:
     void initializeGL() override;
+    void resizeGL(int width, int height) override;
     void paintGL() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
@@ -66,12 +64,8 @@ private:
     MaterialLegend* materialLegend;
     QLabel* errorLabel;
 
-    QPoint mouse_pos;
-    float shift_x;
-    float shift_y;
-    float rot_x;
-    float rot_y;
-    float zoom;
+    Camera camera;
+    QPointF mouse_pos;
     bool symmetry;
 
     // OpenGL

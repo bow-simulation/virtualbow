@@ -133,6 +133,8 @@ add_executable(
     source/pre/views/limb2d/ProfilePlotView.hpp
     source/pre/views/limb2d/WidthPlotView.cpp
     source/pre/views/limb2d/WidthPlotView.hpp
+    source/pre/views/limb3d/Camera.cpp
+    source/pre/views/limb3d/Camera.hpp
     source/pre/views/limb3d/ErrorLabel.cpp
     source/pre/views/limb3d/ErrorLabel.hpp
     source/pre/views/limb3d/LayerColors.cpp
