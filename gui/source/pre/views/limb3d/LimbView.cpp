@@ -32,7 +32,8 @@ LimbView::LimbView(Document* document, Selection* selection):
     materialLegend(new MaterialLegend()),
     camera(SCENE_SIZE),
     color_shader(nullptr),
-    model_shader(nullptr)
+    model_shader(nullptr),
+    background_seed(std::time(nullptr))
 {
     // Anti aliasing
     QSurfaceFormat format = QSurfaceFormat::defaultFormat();
@@ -319,8 +320,19 @@ void LimbView::initializeGL() {
     model_shader->setUniformValue("materialShininess", MATERIAL_SHININESS);
     model_shader->release();
 
-    // Create background mesh
+    // Models
 
+    createBackground();
+    axes = std::make_unique<Axes>();
+}
+
+void LimbView::resizeGL(int width, int height) {
+    camera.setViewSize(width, height);
+    createBackground();
+}
+
+// Has to be called again when the size of the view changes, because parts of the background depend on its aspect ratio
+void LimbView::createBackground() {
     Mesh background_mesh(GL_QUADS);
     background_mesh.addVertex({ 1.0f,  1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, BACKGROUND_COLOR_1);
     background_mesh.addVertex({-1.0f,  1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, BACKGROUND_COLOR_1);
@@ -343,7 +355,7 @@ void LimbView::initializeGL() {
             }
         };
 
-        srand(std::time(nullptr));
+        srand(background_seed);
         auto random_in_range = [](float lower, float upper) {
             return lower + static_cast<float>(rand())/static_cast<float>(RAND_MAX/(upper - lower));
         };
@@ -357,11 +369,6 @@ void LimbView::initializeGL() {
     }
 
     background = std::make_unique<Model>(background_mesh);
-    axes = std::make_unique<Axes>();
-}
-
-void LimbView::resizeGL(int width, int height) {
-    camera.setViewSize(width, height);
 }
 
 void LimbView::paintGL() {

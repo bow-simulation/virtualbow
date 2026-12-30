@@ -57,6 +57,7 @@ private:
     void mouseMoveEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent* event) override;
 
+    void createBackground();
     std::vector<QColor> layerColors() const;
     QList<int> highlightedLayers() const;
 
@@ -73,6 +74,7 @@ private:
     QOpenGLShaderProgram* color_shader;    // Plain colors without lighting
     QOpenGLShaderProgram* model_shader;    // With lighting
 
+    unsigned background_seed;
     std::unique_ptr<Model> background;
     std::unique_ptr<Model> limb_right;
     std::unique_ptr<Model> limb_left;
