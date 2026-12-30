@@ -23,6 +23,7 @@ public:
 
     QMatrix4x4 rotationMatrix() const;
     QMatrix4x4 projectionMatrix() const;
+    float pixelSize() const;    // Size of a pixel of the view within the scene
 
 private:
     QVector2D viewCoordinates(const QPointF& position) const;

@@ -1,5 +1,6 @@
 #include "LimbView.hpp"
 #include "LimbMesh.hpp"
+#include "LimbEdges.hpp"
 #include "Axes.hpp"
 #include "MaterialLegend.hpp"
 #include "LayerColors.hpp"
@@ -8,6 +9,7 @@
 #include "pre/models/Document.hpp"
 #include "pre/models/Selection.hpp"
 #include "Language.hpp"
+#include "Colors.hpp"
 #include "solver/BowModel.hpp"
 #include "AppInfo.hpp"
 #include <QOpenGLShaderProgram>
@@ -138,7 +140,7 @@ LimbView::LimbView(Document* document, Selection* selection):
 
     // Update on changes to the geometry or selection and once initially
     QObject::connect(document, &Document::geometryChanged, this, &LimbView::updateView);
-    QObject::connect(selection, &Selection::selectionChanged, this, &LimbView::updateView);
+    QObject::connect(selection, &Selection::selectionChanged, this, &LimbView::updateSelection);
     updateView();
 }
 
@@ -148,6 +150,8 @@ LimbView::~LimbView() {
     background = nullptr;
     limb_right = nullptr;
     limb_left = nullptr;
+    edges_right = nullptr;
+    edges_left = nullptr;
     axes = nullptr;
     doneCurrent();
 }
@@ -169,17 +173,41 @@ void LimbView::updateView() {
     }
 
     if(document->hasBow()) {
-        materialLegend->setData(document->getBow().section, selection->selectedRows(ItemType::MATERIAL));
-
         makeCurrent();    // For deleting the previous models
         if(document->hasGeometry()) {
-            LimbMesh mesh(document->getGeometry(), layerColors(), highlightedLayers(), selection->selectedRows(ItemType::SEGMENT));
+            LimbMesh mesh(document->getGeometry(), layerColors());
             limb_right = std::make_unique<Model>(mesh.faces_right);
             limb_left = std::make_unique<Model>(mesh.faces_left);
         }
         else {
             limb_right = nullptr;
             limb_left = nullptr;
+        }
+        doneCurrent();
+    }
+
+    updateSelection();
+}
+
+// Updates everything that depends on the selection. Leaves the limb itself as it is, because its faces don't change.
+void LimbView::updateSelection() {
+    // Nothing to do while the geometry is outdated, for the same reason as in updateView()
+    if(document->isGeometryOutdated()) {
+        return;
+    }
+
+    if(document->hasBow()) {
+        materialLegend->setData(document->getBow().section, selection->selectedRows(ItemType::MATERIAL));
+
+        makeCurrent();    // For deleting the previous models
+        if(document->hasGeometry()) {
+            LimbEdges edges(document->getGeometry(), highlightedLayers(), selection->selectedRows(ItemType::SEGMENT), SELECTION_COLOR);
+            edges_right = std::make_unique<Model>(edges.lines_right);
+            edges_left = std::make_unique<Model>(edges.lines_left);
+        }
+        else {
+            edges_right = nullptr;
+            edges_left = nullptr;
         }
         doneCurrent();
     }
@@ -403,6 +431,39 @@ void LimbView::paintGL() {
         if(symmetry) {
             limb_left->draw(model_shader);
         }
+
+        // Draw edges of the selected parts, slightly closer to the viewer so that they aren't covered by the faces they belong to
+        QMatrix4x4 m_shift;
+        m_shift.translate(0.0f, 0.0f, 0.75f*EDGE_WIDTH*camera.pixelSize());
+
+        color_shader->bind();
+        color_shader->setUniformValue("transformation", camera.projectionMatrix()*m_shift*m_model);
+        color_shader->release();
+
+        auto drawEdges = [&](float width) {
+            glLineWidth(width*devicePixelRatio());
+            edges_right->draw(color_shader);
+            if(symmetry) {
+                edges_left->draw(color_shader);
+            }
+        };
+
+        drawEdges(EDGE_WIDTH);
+
+        // Draw the hidden parts of the edges again, but thinner and transparent
+        glDepthFunc(GL_GREATER);
+        glDepthMask(GL_FALSE);
+        glEnable(GL_BLEND);
+        glBlendColor(0.0f, 0.0f, 0.0f, HIDDEN_EDGE_OPACITY);
+        glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+
+        drawEdges(HIDDEN_EDGE_WIDTH);
+
+        // Back to the defaults. Resetting the blend function is necessary, because Qt enables blending before each painting.
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ZERO);
     }
 
     // Draw axes in the bottom left corner if there is a bow, even if its geometry is not available due to invalid input

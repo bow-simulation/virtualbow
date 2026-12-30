@@ -32,6 +32,11 @@ private:
     const float MATERIAL_SPECULAR_STRENGTH = 0.2f;
     const float MATERIAL_SHININESS = 32.0f;
 
+    // Edges of the selected parts, width in pixels
+    const float EDGE_WIDTH = 2.0f;
+    const float HIDDEN_EDGE_WIDTH = 1.0f;
+    const float HIDDEN_EDGE_OPACITY = 0.35f;
+
     const QQuaternion ROTATION_PROFILE = QQuaternion();
     const QQuaternion ROTATION_TOP = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 90.0f);
     const QQuaternion ROTATION_3D = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 31.0f)
@@ -58,6 +63,7 @@ private:
     void wheelEvent(QWheelEvent* event) override;
 
     void createBackground();
+    void updateSelection();
     std::vector<QColor> layerColors() const;
     QList<int> highlightedLayers() const;
 
@@ -78,5 +84,7 @@ private:
     std::unique_ptr<Model> background;
     std::unique_ptr<Model> limb_right;
     std::unique_ptr<Model> limb_left;
+    std::unique_ptr<Model> edges_right;
+    std::unique_ptr<Model> edges_left;
     std::unique_ptr<Axes> axes;
 };

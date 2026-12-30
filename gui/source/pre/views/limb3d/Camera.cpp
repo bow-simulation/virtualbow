@@ -64,6 +64,10 @@ QMatrix4x4 Camera::projectionMatrix() const {
     return matrix;
 }
 
+float Camera::pixelSize() const {
+    return visibleWidth/viewWidth;
+}
+
 // Position relative to the center of the view with y pointing up, in multiples of the view's width
 QVector2D Camera::viewCoordinates(const QPointF& position) const {
     return {

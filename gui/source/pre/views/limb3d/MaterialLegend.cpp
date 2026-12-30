@@ -24,8 +24,8 @@ MaterialEntry::MaterialEntry()
 }
 
 void MaterialEntry::setData(const Material& material, bool selected) {
-    QColor color = selected ? SELECTION_COLOR : QColor(QString::fromStdString(material.color));
-    symbol->setPixmap(getColorPixmap(color, 24));
+    QColor color(QString::fromStdString(material.color));
+    symbol->setPixmap(selected ? getColorPixmap(color, 24, SELECTION_COLOR, 3) : getColorPixmap(color, 24));
     label->setText(QString::fromStdString(material.name));
 }
 
