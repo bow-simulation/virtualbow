@@ -139,8 +139,6 @@ add_executable(
     source/pre/views/limb3d/Camera.hpp
     source/pre/views/limb3d/ErrorLabel.cpp
     source/pre/views/limb3d/ErrorLabel.hpp
-    source/pre/views/limb3d/LayerColors.cpp
-    source/pre/views/limb3d/LayerColors.hpp
     source/pre/views/limb3d/LimbEdges.cpp
     source/pre/views/limb3d/LimbEdges.hpp
     source/pre/views/limb3d/LimbMesh.cpp

@@ -3,7 +3,6 @@
 #include "LimbEdges.hpp"
 #include "Axes.hpp"
 #include "MaterialLegend.hpp"
-#include "LayerColors.hpp"
 #include "ErrorLabel.hpp"
 #include "OpenGLUtils.hpp"
 #include "pre/models/Document.hpp"
@@ -221,7 +220,8 @@ std::vector<QColor> LimbView::layerColors() const {
     std::vector<QColor> colors;
 
     for(const Layer& layer: section.layers) {
-        colors.push_back(getLayerColor(layer, section.materials));
+        auto material = std::ranges::find(section.materials, layer.material, &Material::name);
+        colors.push_back(material != section.materials.end() ? QColor(QString::fromStdString(material->color)) : QColor());
     }
 
     return colors;

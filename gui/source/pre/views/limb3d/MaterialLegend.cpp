@@ -1,9 +1,21 @@
 #include "MaterialLegend.hpp"
-#include "LayerColors.hpp"
 #include "Colors.hpp"
 #include <QLabel>
 #include <QHBoxLayout>
+#include <QPainter>
+#include <QPixmap>
 #include <algorithm>
+
+// Paints a square of given color and size with a border around it, which is dark grey and 1px wide by default
+static QPixmap getColorPixmap(const QColor& color, int size, const QColor& borderColor = QColor(38, 38, 38), int borderWidth = 1) {
+    QPixmap pixmap(size, size);
+    pixmap.fill(borderColor);
+
+    QPainter painter(&pixmap);
+    painter.fillRect(borderWidth, borderWidth, size - 2*borderWidth, size - 2*borderWidth, color);
+
+    return pixmap;
+}
 
 MaterialEntry::MaterialEntry()
     : symbol(new QLabel()),
