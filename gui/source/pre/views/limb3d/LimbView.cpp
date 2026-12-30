@@ -1,5 +1,6 @@
 #include "LimbView.hpp"
 #include "LimbMesh.hpp"
+#include "Axes.hpp"
 #include "MaterialLegend.hpp"
 #include "LayerColors.hpp"
 #include "ErrorLabel.hpp"
@@ -30,7 +31,7 @@ LimbView::LimbView(Document* document, Selection* selection):
     selection(selection),
     materialLegend(new MaterialLegend()),
     camera(SCENE_SIZE),
-    background_shader(nullptr),
+    color_shader(nullptr),
     model_shader(nullptr)
 {
     // Anti aliasing
@@ -127,6 +128,13 @@ LimbView::LimbView(Document* document, Selection* selection):
     viewSymmetric(false);
     view3D();
 
+    // A newly opened document starts with the default view
+    QObject::connect(document, &Document::opened, this, &LimbView::view3D);
+
+    // Navigation, buttons and context menu are only available if a bow is present
+    setEnabled(document->hasBow());
+    QObject::connect(document, &Document::hasBowChanged, this, &QWidget::setEnabled);
+
     // Update on changes to the geometry or selection and once initially
     QObject::connect(document, &Document::geometryChanged, this, &LimbView::updateView);
     QObject::connect(selection, &Selection::selectionChanged, this, &LimbView::updateView);
@@ -139,6 +147,7 @@ LimbView::~LimbView() {
     background = nullptr;
     limb_right = nullptr;
     limb_left = nullptr;
+    axes = nullptr;
     doneCurrent();
 }
 
@@ -285,13 +294,13 @@ void LimbView::initializeGL() {
 
     // Shaders
 
-    background_shader = new QOpenGLShaderProgram(this);
-    background_shader->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/BackgroundShader.vert");
-    background_shader->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/BackgroundShader.frag");
-    background_shader->bindAttributeLocation("modelPosition", 0);
-    background_shader->bindAttributeLocation("modelNormal", 1);
-    background_shader->bindAttributeLocation("modelColor", 2);
-    background_shader->link();
+    color_shader = new QOpenGLShaderProgram(this);
+    color_shader->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/ColorShader.vert");
+    color_shader->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/ColorShader.frag");
+    color_shader->bindAttributeLocation("modelPosition", 0);
+    color_shader->bindAttributeLocation("modelNormal", 1);
+    color_shader->bindAttributeLocation("modelColor", 2);
+    color_shader->link();
 
     model_shader = new QOpenGLShaderProgram(this);
     model_shader->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/ModelShader.vert");
@@ -348,6 +357,7 @@ void LimbView::initializeGL() {
     }
 
     background = std::make_unique<Model>(background_mesh);
+    axes = std::make_unique<Axes>();
 }
 
 void LimbView::resizeGL(int width, int height) {
@@ -358,7 +368,10 @@ void LimbView::paintGL() {
     // Draw background, without depth so that everything else is in front of it
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glDisable(GL_DEPTH_TEST);
-    background->draw(background_shader);
+    color_shader->bind();
+    color_shader->setUniformValue("transformation", QMatrix4x4());
+    color_shader->release();
+    background->draw(color_shader);
     glEnable(GL_DEPTH_TEST);
 
     // Draw limbs, if available
@@ -383,6 +396,17 @@ void LimbView::paintGL() {
         if(symmetry) {
             limb_left->draw(model_shader);
         }
+    }
+
+    // Draw axes in the bottom left corner if there is a bow, even if its geometry is not available due to invalid input
+    if(document->hasBow()) {
+        // The viewport has to be given in actual pixels of the screen and is reset by Qt before painting the next time
+        int viewport_size = Axes::VIEWPORT_SIZE*devicePixelRatio();
+        glViewport(0, 0, viewport_size, viewport_size);
+
+        // Without depth so that they are in front of everything else
+        glDisable(GL_DEPTH_TEST);
+        axes->draw(color_shader, camera.rotationMatrix());
     }
 }
 

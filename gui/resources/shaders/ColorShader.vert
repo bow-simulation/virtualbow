@@ -6,8 +6,10 @@ attribute vec3 modelColor;
 
 varying vec3 fragColor;
 
+uniform mat4 transformation;
+
 void main()
 {
-   gl_Position = vec4(modelPosition.xyz, 1.0);
+   gl_Position = transformation*vec4(modelPosition.xyz, 1.0);
    fragColor = modelColor;
 }

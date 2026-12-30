@@ -10,6 +10,7 @@
 class ViewModel;
 class InputData;
 class MaterialLegend;
+class Axes;
 class QOpenGLShaderProgram;
 class QLabel;
 class Model;
@@ -19,8 +20,8 @@ class Selection;
 class LimbView: public QOpenGLWidget, protected QOpenGLExtraFunctions
 {
 private:
-    const QColor BACKGROUND_COLOR_1 = QColor::fromHsv(200, 30, 120);
-    const QColor BACKGROUND_COLOR_2 = QColor::fromHsv(200, 30, 220);
+    const QColor BACKGROUND_COLOR_1 = QColor::fromHsv(200, 30, 90);
+    const QColor BACKGROUND_COLOR_2 = QColor::fromHsv(200, 30, 190);
 
     const float SCENE_SIZE = 1.0f;    // The geometry is scaled to this size
     const QVector3D LIGHT_POSITION = { 0.0f, 5.0f, 10.0f };
@@ -69,10 +70,11 @@ private:
     bool symmetry;
 
     // OpenGL
-    QOpenGLShaderProgram* background_shader;
-    QOpenGLShaderProgram* model_shader;
+    QOpenGLShaderProgram* color_shader;    // Plain colors without lighting
+    QOpenGLShaderProgram* model_shader;    // With lighting
 
     std::unique_ptr<Model> background;
     std::unique_ptr<Model> limb_right;
     std::unique_ptr<Model> limb_left;
+    std::unique_ptr<Axes> axes;
 };
