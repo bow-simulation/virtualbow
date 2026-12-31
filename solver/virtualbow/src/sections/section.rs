@@ -348,7 +348,7 @@ mod tests {
 
     #[test]
     fn test_error_conditions() {
-        let materials = vec![Material::new("material", "#000000", 7000.0, 200e9, 80.9)];
+        let materials = vec![Material::new("material", 7000.0, 200e9, 80.9)];
         let width = Width::constant(0.05);
         let layers = vec![Layer::new("layer", "material", Height::constant(0.02))];
         let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
@@ -397,7 +397,7 @@ mod tests {
         let he = 0.005;            // Height at end
         let hm = 0.5*(hs + he);    // Height in the middle
 
-        let materials = vec![Material::new("material", "#000000", 1.0, 1.0, 1.0)];
+        let materials = vec![Material::new("material", 1.0, 1.0, 1.0)];
         let width = Width::linear(ws, we);
         let layers = vec![Layer::new("layer", "material", Height::linear(hs, he))];
 
@@ -576,7 +576,7 @@ mod tests {
         let he2 = 0.0053;
         let hm2 = 0.5*(hs2 + he2);
 
-        let materials = vec![Material::new("material", "#000000", 1.0, 1.0, 1.0)];
+        let materials = vec![Material::new("material", 1.0, 1.0, 1.0)];
         let width = Width::linear(ws, we);
         let layers = vec![
             Layer::new("layer_0", "material", Height::linear(hs0, he0)),
@@ -898,7 +898,7 @@ mod tests {
         let h = 0.02;
 
         let width = Width::constant(w);
-        let materials = vec![Material::new("material", "#000000", rho, E, G)];
+        let materials = vec![Material::new("material", rho, E, G)];
         let layers = vec![Layer::new("layer", "material", Height::constant(h))];
 
         // Reference point is section center
@@ -984,9 +984,9 @@ mod tests {
         let I2 = A2*(h2.powi(2)/12.0 + y2.powi(2));
         let I3 = A3*(h3.powi(2)/12.0 + y3.powi(2));
 
-        let material1 = Material::new("A", "#000000", rho1, E1, G1);
-        let material2 = Material::new("B", "#000000", rho2, E2, G2);
-        let material3 = Material::new("C", "#000000", rho3, E3, G3);
+        let material1 = Material::new("A", rho1, E1, G1);
+        let material2 = Material::new("B", rho2, E2, G2);
+        let material3 = Material::new("C", rho3, E3, G3);
 
         let width = Width::constant(w);
         let layer1 = Layer::new("1", "A", Height::constant(h1));
@@ -1034,8 +1034,8 @@ mod tests {
         let epsilon_u = 2.38e-4;
         let sigma_ref = dvector![-10.18e6, -7.66e6, -3.83e6, -2.58e6, -5.16e6, -2.64e6, -1.32e6, -0.07e6, -0.14e6, 2.38e6];
 
-        let material_c = Material::new("C", "#000000", rho, Ec, 0.5*Ec);
-        let material_s = Material::new("S", "#000000", rho, Es, 0.5*Es);
+        let material_c = Material::new("C", rho, Ec, 0.5*Ec);
+        let material_s = Material::new("S", rho, Es, 0.5*Es);
 
         let width = Width::constant(w);
         let layer1 = Layer::new("1", "C", Height::constant(h));

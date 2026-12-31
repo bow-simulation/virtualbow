@@ -4,10 +4,6 @@ pub trait StringValidation {
 
     // Checks if the string is a valid name for a layer or a material (only requirement: not empty)
     fn validate_name(&self) -> Result<(), Self::Value>;
-
-    // Checks if the string represents a valid hex color code.
-    // The accepted format is similar to HTML except that shortened codes are not accepted, the length must always be 7.
-    fn validate_hex_color(&self) -> Result<(), Self::Value>;
 }
 
 pub trait FloatValidation {
@@ -51,22 +47,6 @@ impl StringValidation for String {
 
     fn validate_name(&self) -> Result<(), String> {
         if self.is_empty() {
-            return Err(self.to_string());
-        }
-
-        Ok(())
-    }
-
-    fn validate_hex_color(&self) -> Result<(), String> {
-        if !self.starts_with('#') {
-            return Err(self.to_string());
-        }
-
-        if self.len() != 7 {
-            return Err(self.to_string());
-        }
-
-        if !self.chars().skip(1).all(|c| c.is_ascii_hexdigit()) {
             return Err(self.to_string());
         }
 
@@ -164,13 +144,6 @@ mod tests {
     fn test_string_validation() {
         assert_matches!("abc".to_string().validate_name(), Ok(()));
         assert_matches!("".to_string().validate_name(), Err(_));
-
-        assert_matches!("#00ab1f".to_string().validate_hex_color(), Ok(()));
-        assert_matches!("#00AB1F".to_string().validate_hex_color(), Ok(()));
-        assert_matches!("".to_string().validate_hex_color(), Err(_));
-        assert_matches!("abc".to_string().validate_hex_color(), Err(_));
-        assert_matches!("#00ab1z".to_string().validate_hex_color(), Err(_));
-        assert_matches!("#00ab1ff".to_string().validate_hex_color(), Err(_));
     }
 
     #[test]

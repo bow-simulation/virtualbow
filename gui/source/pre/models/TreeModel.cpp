@@ -117,7 +117,7 @@ void TreeModel::onBowChanged(const std::optional<BowModel>& previous) {
 void TreeModel::insertMaterial(int row) {
     Material material {
         .name = bow().generateMaterialName(),
-        .color = "#d0b391",
+        .color = {208, 179, 145},
         .density = 675.0,
         .youngs_modulus = 12e9,
         .shear_modulus = 6e9

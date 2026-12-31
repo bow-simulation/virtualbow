@@ -26,7 +26,6 @@ struct nlohmann::adl_serializer<std::optional<T>> {
 
 struct LayerInfo {
     std::string name;
-    std::string color;
     std::pair<double, double> maximum_stresses;
     std::pair<double, double> allowed_stresses;
     std::pair<double, double> maximum_strains;
@@ -36,7 +35,6 @@ struct LayerInfo {
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     LayerInfo,
     name,
-    color,
     maximum_stresses,
     allowed_stresses,
     maximum_strains,

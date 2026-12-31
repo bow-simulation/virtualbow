@@ -1,5 +1,5 @@
 {
-  "version": "0.10.0",
+  "version": "0.11.0",
   "comment": "",
   "settings": {
     "num_limb_elements": 30,
@@ -53,7 +53,11 @@
     "materials": [
       {
         "name": "Material 1",
-        "color": "#d0b391",
+        "color": {
+          "r": 208,
+          "g": 179,
+          "b": 145
+        },
         "density": 675.0,
         "youngs_modulus": 12000000000.0,
         "shear_modulus": 6000000000.0,

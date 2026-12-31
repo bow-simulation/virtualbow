@@ -1,4 +1,5 @@
 #include "MaterialLegend.hpp"
+#include "pre/utils/ColorConversion.hpp"
 #include "Colors.hpp"
 #include <QLabel>
 #include <QHBoxLayout>
@@ -36,7 +37,7 @@ MaterialEntry::MaterialEntry()
 }
 
 void MaterialEntry::setData(const Material& material, bool selected) {
-    QColor color(QString::fromStdString(material.color));
+    QColor color = toQColor(material.color);
     symbol->setPixmap(selected ? getColorPixmap(color, 24, SELECTION_COLOR, 3) : getColorPixmap(color, 24));
     label->setText(QString::fromStdString(material.name));
 }

@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(APPLICATION_NAME "VirtualBow")
 set(APPLICATION_NAME_GUI "virtualbow-gui")
 set(APPLICATION_NAME_CLI "virtualbow-cli")
-set(APPLICATION_VERSION "0.10.0")
+set(APPLICATION_VERSION "0.11.0")
 set(APPLICATION_DOMAIN "virtualbow.org")
 set(APPLICATION_WEBSITE "https://www.virtualbow.org")
 set(APPLICATION_MAINTAINER "Stefan Pfeifer")
@@ -99,6 +99,7 @@ add_executable(
     source/pre/SimulationDialog.hpp
     source/pre/UnitDialog.cpp
     source/pre/UnitDialog.hpp
+    source/pre/utils/ColorConversion.hpp
     source/pre/utils/DoubleRange.cpp
     source/pre/utils/DoubleRange.hpp
     source/pre/utils/Expressions.cpp

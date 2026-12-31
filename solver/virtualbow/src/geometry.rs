@@ -248,7 +248,7 @@ mod tests {
             section: Section {
                 alignment: LayerAlignment::SectionCenter,
                 width: Width::linear(0.04, 0.01),
-                materials: vec![Material::new("Unnamed", "#000000", 600.0, 12e9, 6e9)],
+                materials: vec![Material::new("Unnamed", 600.0, 12e9, 6e9)],
                 layers: vec![Layer::new("Default", "Unnamed", Height::constant(0.01))]
             },
             ..BowModel::example()

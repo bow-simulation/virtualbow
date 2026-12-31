@@ -45,7 +45,6 @@ pub enum ModelError {
     HandleInvalidPivot(f64),
 
     MaterialInvalidName(String),
-    MaterialInvalidColor(String, String),
     MaterialInvalidDensity(String, f64),
     MaterialInvalidYoungsModulus(String, f64),
     MaterialInvalidShearModulus(String, f64),
@@ -152,7 +151,6 @@ impl Display for ModelError {
             ModelError::HandleInvalidPivot(value)  => write!(f, "Handle: Handle pivot must be a finite number but actual value is {value}.")?,
 
             ModelError::MaterialInvalidName(value)                => write!(f, "Material: Name must be a non-empty string but actual value is \"{value}\".")?,
-            ModelError::MaterialInvalidColor(name, value)         => write!(f, "Material \"{name}\": Color must be a hex color string (starting with #, followed by 6 digits of 0-9, a-f) but actual value is {value}.")?,
             ModelError::MaterialInvalidDensity(name, value)       => write!(f, "Material \"{name}\": Density must be a positive number but actual value is {value}.")?,
             ModelError::MaterialInvalidYoungsModulus(name, value) => write!(f, "Material \"{name}\": Young's modulus must be a positive number but actual value is {value}.")?,
             ModelError::MaterialInvalidShearModulus(name, value)  => write!(f, "Material \"{name}\": Shear modulus must be a positive number but actual value is {value}.")?,

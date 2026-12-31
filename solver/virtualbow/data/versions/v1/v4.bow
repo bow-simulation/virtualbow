@@ -1,0 +1,172 @@
+{
+  "version": "0.10.0",
+  "comment": "This is a comment!",
+  "settings": {
+    "num_limb_elements": 20,
+    "num_limb_sample_points": 250,
+    "min_draw_resolution": 150,
+    "max_draw_resolution": 150,
+    "static_iteration_tolerance": 1e-6,
+    "arrow_clamp_force": 0.0,
+    "string_compression_factor": 1e-6,
+    "timespan_factor": 1.5,
+    "timeout_factor": 10.0,
+    "min_timestep": 1e-6,
+    "max_timestep": 0.0001,
+    "steps_per_period": 250,
+    "dynamic_iteration_tolerance": 1e-6
+  },
+  "handle": {
+    "type": "rigid",
+    "value": {
+      "length": 0.1,
+      "angle": 0.02,
+      "pivot": 0.01
+    }
+  },
+  "draw": {
+    "brace_height": 0.18600279990666793,
+    "draw_length": {
+      "type": "standard",
+      "value": 0.6860027999066679
+    }
+  },
+  "profile": {
+    "segments": [
+      {
+        "type": "line",
+        "value": {
+          "length": 0.3
+        }
+      },
+      {
+        "type": "spiral",
+        "value": {
+          "length": 0.3,
+          "radius_start": 0.0,
+          "radius_end": 1.0
+        }
+      },
+      {
+        "type": "arc",
+        "value": {
+          "length": 0.20000000000000007,
+          "radius": 1.0
+        }
+      }
+    ]
+  },
+  "section": {
+    "alignment": {
+      "type": "section_back"
+    },
+    "width": [
+      [
+        0.0,
+        0.06
+      ],
+      [
+        0.5,
+        0.05
+      ],
+      [
+        1.0,
+        0.01
+      ]
+    ],
+    "materials": [
+      {
+        "name": "Back",
+        "color": "#1f77b4",
+        "density": 600.0,
+        "youngs_modulus": 15000000000.0,
+        "shear_modulus": 6000000000.0,
+        "tensile_strength": 0.0,
+        "compressive_strength": 0.0,
+        "margin_of_safety": 0.0
+      },
+      {
+        "name": "Core",
+        "color": "#ff7f0e",
+        "density": 400.0,
+        "youngs_modulus": 5000000000.0,
+        "shear_modulus": 2000000000.0,
+        "tensile_strength": 0.0,
+        "compressive_strength": 0.0,
+        "margin_of_safety": 0.0
+      },
+      {
+        "name": "Belly",
+        "color": "#1f77b4",
+        "density": 600.0,
+        "youngs_modulus": 15000000000.0,
+        "shear_modulus": 6000000000.0,
+        "tensile_strength": 0.0,
+        "compressive_strength": 0.0,
+        "margin_of_safety": 0.0
+      }
+    ],
+    "layers": [
+      {
+        "name": "Back",
+        "material": "Back",
+        "height": [
+          [
+            0.0,
+            0.002
+          ],
+          [
+            1.0,
+            0.002
+          ]
+        ]
+      },
+      {
+        "name": "Core",
+        "material": "Core",
+        "height": [
+          [
+            0.0,
+            0.01
+          ],
+          [
+            1.0,
+            0.005
+          ]
+        ]
+      },
+      {
+        "name": "Belly",
+        "material": "Belly",
+        "height": [
+          [
+            0.0,
+            0.002
+          ],
+          [
+            1.0,
+            0.002
+          ]
+        ]
+      }
+    ]
+  },
+  "string": {
+    "strand_stiffness": 3500.0,
+    "strand_density": 0.0005,
+    "num_strands": 12
+  },
+  "masses": {
+    "arrow": {
+      "type": "mass",
+      "value": 0.025
+    },
+    "limb_tip": 0.002,
+    "string_center": 0.005,
+    "string_end": 0.004
+  },
+  "damping": {
+    "damping_ratio_limbs": 0.03,
+    "damping_ratio_string": 0.05
+  }
+}

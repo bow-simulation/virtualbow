@@ -88,9 +88,8 @@ fn check_common_output(model: &BowModel, output: &BowResult) {
     // Layer info doesn't contain much currently, but the layer names must not be empty
     assert!(layers.len() == model.section.layers.len());
     for layer in layers {
-        let LayerInfo { name, color, maximum_stresses, allowed_stresses, maximum_strains, allowed_strains } = layer;
+        let LayerInfo { name, maximum_stresses, allowed_stresses, maximum_strains, allowed_strains } = layer;
         assert!(!name.is_empty());
-        assert!(!color.is_empty());
         assert!(maximum_stresses.0 >= 0.0);
         assert!(maximum_stresses.1 >= 0.0);
         assert!(allowed_stresses.0 >= 0.0);

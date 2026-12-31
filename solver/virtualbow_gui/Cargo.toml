@@ -12,4 +12,4 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-virtualbow = { version = "0.10.0", path = "../virtualbow" }
+virtualbow = { version = "0.11.0", path = "../virtualbow" }

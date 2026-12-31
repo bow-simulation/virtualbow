@@ -10,10 +10,10 @@ use super::BowResult;
 #[serde(tag = "version")]
 #[allow(clippy::large_enum_variant)]
 pub enum BowOutputVersions {
-    #[serde(rename = "0.10.0")]
+    #[serde(rename = "0.11.0")]
     Latest(BowResult),
 
-    #[serde(alias = "0.9.1", alias = "0.9", alias = "0.8", alias = "0.7.1", alias = "0.7", alias = "0.6.1", alias = "0.6", alias = "0.5", alias = "0.4", alias = "0.3", alias = "0.2", alias="0.1")]
+    #[serde(alias = "0.10.0", alias = "0.9.1", alias = "0.9", alias = "0.8", alias = "0.7.1", alias = "0.7", alias = "0.6.1", alias = "0.6", alias = "0.5", alias = "0.4", alias = "0.3", alias = "0.2", alias="0.1")]
     Unsupported,
 
     #[serde(other)]

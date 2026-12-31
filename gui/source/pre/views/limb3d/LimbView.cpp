@@ -7,6 +7,7 @@
 #include "OpenGLUtils.hpp"
 #include "pre/models/Document.hpp"
 #include "pre/models/Selection.hpp"
+#include "pre/utils/ColorConversion.hpp"
 #include "Language.hpp"
 #include "Colors.hpp"
 #include "solver/BowModel.hpp"
@@ -221,7 +222,7 @@ std::vector<QColor> LimbView::layerColors() const {
 
     for(const Layer& layer: section.layers) {
         auto material = std::ranges::find(section.materials, layer.material, &Material::name);
-        colors.push_back(material != section.materials.end() ? QColor(QString::fromStdString(material->color)) : QColor());
+        colors.push_back(material != section.materials.end() ? toQColor(material->color) : QColor());
     }
 
     return colors;

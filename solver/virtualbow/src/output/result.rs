@@ -193,7 +193,6 @@ pub struct LimbInfo {
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct LayerInfo {
     pub name: String,
-    pub color: String,
 
     pub maximum_stresses: (f64, f64),
     pub allowed_stresses: (f64, f64),

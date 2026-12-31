@@ -4,6 +4,7 @@
 #include <vector>
 #include <array>
 #include <variant>
+#include <cstdint>
 
 using Points = std::vector<std::array<double, 2>>;
 
@@ -223,10 +224,25 @@ using LayerAlignment = std::variant<SectionBack, SectionBelly, SectionCenter, La
 void to_json(nlohmann::json& obj, const LayerAlignment& input);
 void from_json(const nlohmann::json& obj, LayerAlignment& output);
 
+struct Color {
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+
+    bool operator==(const Color&) const = default;
+};
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
+    Color,
+    r,
+    g,
+    b
+)
+
 struct Material {
     ObjectId id;
     std::string name;
-    std::string color;
+    Color color;
     double density;
     double youngs_modulus;
     double shear_modulus;

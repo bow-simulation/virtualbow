@@ -5,6 +5,7 @@
 #include "pre/widgets/IntegerSpinBox.hpp"
 #include "pre/widgets/CustomTextEdit.hpp"
 #include "pre/widgets/ColorButton.hpp"
+#include "pre/utils/ColorConversion.hpp"
 #include "pre/utils/IntegerRange.hpp"
 #include <QComboBox>
 #include <QSignalBlocker>
@@ -110,13 +111,13 @@ void bindAlternative(QComboBox* editor, Document* document, Locator locate, cons
     });
 }
 
-// Binds a color button to a color value, which is stored as a string like "#rrggbb".
+// Binds a color button to a color value.
 // All changes made while the color dialog is open become a single undo step, or none if the dialog is canceled.
 template<typename Locator>
 void bindColor(ColorButton* editor, Document* document, Locator locate, const QString& undoText) {
     auto update = [=] {
         if(auto value = locate(document->getBow())) {
-            editor->setColor(QColor(QString::fromStdString(*value)));
+            editor->setColor(toQColor(*value));
         }
     };
 
@@ -129,10 +130,9 @@ void bindColor(ColorButton* editor, Document* document, Locator locate, const QS
     });
 
     QObject::connect(editor, &ColorButton::colorEdited, editor, [=](const QColor& color) {
-        std::string value = color.name().toStdString();
         document->modify(undoText, [&](BowModel& bow) {
             if(auto target = locate(bow)) {
-                *target = value;
+                *target = fromQColor(color);
             }
         }, *merge);
     });

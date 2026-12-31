@@ -21,8 +21,8 @@ inline const QColor PRIMARY_COLOR = COLOR_PALETTE[0];
 inline const QColor SECONDARY_COLOR = COLOR_PALETTE[1];
 inline const QColor TERTIARY_COLOR = COLOR_PALETTE[2];
 
-inline const QColor SELECTION_COLOR = Qt::red;          // Anything that is selected, e.g. layers and materials
-inline const QColor INACTIVE_COLOR = Qt::lightGray;     // Anything in the background, e.g. intermediate bow shapes
+inline const QColor SELECTION_COLOR = QColor(180, 0, 180);    // Anything that is selected, e.g. layers and materials
+inline const QColor INACTIVE_COLOR = Qt::lightGray;           // Anything in the background, e.g. intermediate bow shapes
 
 // Colors for specific components and quantities of the bow
 inline const QColor LIMB_COLOR = Qt::blue;

@@ -12,8 +12,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-virtualbow_fem = { version = "0.10.0", path = "../virtualbow_fem" }
-virtualbow_num = { version = "0.10.0", path = "../virtualbow_num" }
+virtualbow_fem = { version = "0.11.0", path = "../virtualbow_fem" }
+virtualbow_num = { version = "0.11.0", path = "../virtualbow_num" }
 fresnel.workspace = true
 nalgebra.workspace = true
 itertools.workspace = true

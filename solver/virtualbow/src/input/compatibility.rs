@@ -6,6 +6,7 @@ use serde::{Serialize, Deserialize};
 use crate::errors::ModelError;
 
 use super::versions::latest;
+use super::versions::version4;
 use super::versions::version3;
 use super::versions::version2;
 use super::versions::version1;
@@ -16,8 +17,11 @@ use super::versions::version1;
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "version")]
 pub enum BowModelVersion {
-    #[serde(rename = "0.10.0")]
+    #[serde(rename = "0.11.0")]
     Latest(latest::BowModel),
+
+    #[serde(rename = "0.10.0")]
+    Version4(version4::BowModel),
 
     #[serde(rename = "0.9.1", alias = "0.9")]
     Version3(version3::BowModel),
@@ -56,9 +60,10 @@ impl BowModelVersion {
     pub fn get_latest(self) -> Result<latest::BowModel, ModelError> {
         match self {
             Self::Latest(model) => Ok(model),
-            Self::Version3(model) => Ok(latest::BowModel::from(model)),
-            Self::Version2(model) => Ok(latest::BowModel::from(version3::BowModel::from(model))),
-            Self::Version1(model) => Ok(latest::BowModel::from(version3::BowModel::from(version2::BowModel::from(model)))),
+            Self::Version4(model) => Ok(latest::BowModel::from(model)),
+            Self::Version3(model) => Ok(latest::BowModel::from(version4::BowModel::from(model))),
+            Self::Version2(model) => Ok(latest::BowModel::from(version4::BowModel::from(version3::BowModel::from(model)))),
+            Self::Version1(model) => Ok(latest::BowModel::from(version4::BowModel::from(version3::BowModel::from(version2::BowModel::from(model))))),
             Self::Unsupported => Err(ModelError::InputVersionUnsupported),
             Self::Unrecognized => Err(ModelError::InputVersionUnrecognized),
         }

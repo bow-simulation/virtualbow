@@ -12,7 +12,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-virtualbow_num = { version = "0.10.0", path = "../virtualbow_num" }
+virtualbow_num = { version = "0.11.0", path = "../virtualbow_num" }
 plotters = { workspace = true, optional = true }
 nalgebra.workspace = true
 downcast-rs.workspace = true

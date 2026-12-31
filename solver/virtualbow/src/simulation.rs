@@ -85,7 +85,6 @@ impl<'a> Simulation<'a> {
             let material = model.section.materials.iter().find(|mat| mat.name == layer.material).unwrap();    // Unwrap is okay because of previous validation
             LayerInfo {
                 name: layer.name.clone(),
-                color: material.color.clone(),
                 maximum_stresses: material.maximum_stresses(),
                 allowed_stresses: material.allowed_stresses(),
                 maximum_strains: material.maximum_strains(),

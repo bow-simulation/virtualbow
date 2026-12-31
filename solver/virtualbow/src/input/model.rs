@@ -46,7 +46,7 @@ impl BowModel {
                 width: Width::linear(0.04, 0.01),
                 materials: vec![Material {
                     name: "Material 1".into(),
-                    color: "#d0b391".into(),
+                    color: Color::default(),
                     density: 675.0,
                     youngs_modulus: 12e9,
                     shear_modulus: 6e9,
@@ -184,10 +184,10 @@ impl DrawLength {
 }
 
 impl Material {
-    pub fn new(name: &str, color: &str, rho: f64, E: f64, G: f64) -> Self {
+    pub fn new(name: &str, rho: f64, E: f64, G: f64) -> Self {
         Self {
             name: name.to_string(),
-            color: color.to_string(),
+            color: Color::default(),
             density: rho,
             youngs_modulus: E,
             shear_modulus: G,
@@ -221,10 +221,9 @@ impl Material {
     }
 
     pub fn validate(&self) -> Result<(), ModelError> {
-        let Self { name, color, density, youngs_modulus, shear_modulus, tensile_strength, compressive_strength, margin_of_safety: safety_margin } = self;
+        let Self { name, color: _, density, youngs_modulus, shear_modulus, tensile_strength, compressive_strength, margin_of_safety: safety_margin } = self;
 
         name.validate_name().map_err(ModelError::MaterialInvalidName)?;
-        color.validate_hex_color().map_err(|value| ModelError::MaterialInvalidColor(name.into(), value))?;
 
         density.validate_positive().map_err(|value| ModelError::MaterialInvalidDensity(name.into(), value))?;
         youngs_modulus.validate_positive().map_err(|value| ModelError::MaterialInvalidYoungsModulus(name.into(), value))?;

@@ -38,7 +38,7 @@ BowModel BowModel::example() {
             .materials = {
                 Material {
                     .name = "Material 1",
-                    .color = "#d0b391",
+                    .color = {208, 179, 145},
                     .density = 675.0,
                     .youngs_modulus = 12e9,
                     .shear_modulus = 6e9,
