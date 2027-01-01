@@ -164,16 +164,30 @@ ColorButton* colorEditor(Document* document, Locator locate, const QString& undo
     return editor;
 }
 
+// Replaces the items of a combo box if they differ from the given ones, each consisting of a text and a tooltip.
+// Doesn't keep the selected item in this case, so the selection has to be updated afterwards.
+inline void updateItems(QComboBox* selectionBox, const QList<std::pair<QString, QString>>& items) {
+    QList<std::pair<QString, QString>> previous;
+    for(int i = 0; i < selectionBox->count(); ++i) {
+        previous.append({selectionBox->itemText(i), selectionBox->itemData(i, Qt::ToolTipRole).toString()});
+    }
+
+    if(items != previous) {
+        QSignalBlocker blocker(selectionBox);
+        selectionBox->clear();
+        for(const auto& [text, tooltip]: items) {
+            selectionBox->addItem(text);
+            selectionBox->setItemData(selectionBox->count() - 1, tooltip, Qt::ToolTipRole);
+        }
+    }
+}
+
 // Creates a combo box for selecting one of the given items, each consisting of a text and a tooltip.
 // It still has to be bound with bindAlternative(), which usually depends on other editors that are created later.
 inline QComboBox* createSelectionBox(const QString& tooltip, const QList<std::pair<QString, QString>>& items) {
     auto selectionBox = new QComboBox();
     selectionBox->setToolTip(tooltip);
-
-    for(const auto& [text, itemTooltip]: items) {
-        selectionBox->addItem(text);
-        selectionBox->setItemData(selectionBox->count() - 1, itemTooltip, Qt::ToolTipRole);
-    }
+    updateItems(selectionBox, items);
 
     return selectionBox;
 }

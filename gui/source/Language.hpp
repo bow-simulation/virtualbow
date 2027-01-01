@@ -36,6 +36,14 @@ namespace Tooltips {
     inline const QString DrawLengthStandard = QStringLiteral("Draw length as measured from the pivot point of the handle");
     inline const QString DrawLengthAMO = QStringLiteral("Draw length as measured from the pivot point of the handle + 1.75\" according to the AMO definition");
 
+    inline const QString AlignmentReference = QStringLiteral("Part of the limb's cross section that is aligned with the profile curve");
+    inline const QString AlignmentReferenceSection = QStringLiteral("Align the combined layers with the profile curve");
+    inline const QString AlignmentReferenceLayer = QStringLiteral("Align layer \"%1\" with the profile curve");
+    inline const QString AlignmentLocation = QStringLiteral("Location on the reference that coincides with the profile curve");
+    inline const QString AlignmentLocationBack = QStringLiteral("Back side of the reference");
+    inline const QString AlignmentLocationCenter = QStringLiteral("Center between back and belly side of the reference");
+    inline const QString AlignmentLocationBelly = QStringLiteral("Belly side of the reference");
+
     inline const QString LayerMaterialSelection = QStringLiteral("Material assigned to this layer");
     inline const QString LayerMaterialItem = QStringLiteral("Assign \"%1\" to this layer");
     inline const QString LayerHeightInput = QStringLiteral("Layer height over relative position along the limb");

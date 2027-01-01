@@ -128,6 +128,8 @@ add_executable(
     source/pre/views/docks/TreeDock.hpp
     source/pre/views/LayerView.cpp
     source/pre/views/LayerView.hpp
+    source/pre/views/LayersView.cpp
+    source/pre/views/LayersView.hpp
     source/pre/views/limb2d/HeightPlotView.cpp
     source/pre/views/limb2d/HeightPlotView.hpp
     source/pre/views/limb2d/ProfilePlotView.cpp

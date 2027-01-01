@@ -38,7 +38,8 @@
   },
   "section": {
     "alignment": {
-      "type": "section_back"
+      "layer": null,
+      "location": "back"
     },
     "width": [
       [

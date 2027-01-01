@@ -33,7 +33,10 @@ BowModel BowModel::example() {
             }
         },
         .section = {
-            .alignment = SectionBack{},
+            .alignment = {
+                .layer = std::nullopt,
+                .location = AlignmentLocation::Back
+            },
             .width = {{0.0, 0.04}, {1.0, 0.01}},
             .materials = {
                 Material {
@@ -220,61 +223,51 @@ void from_json(const nlohmann::json& obj, ProfileSegment& output) {
     }
 }
 
-void to_json(nlohmann::json& obj, const LayerAlignment& input) {
-    if(auto value = std::get_if<SectionBack>(&input)) {
-        obj["type"] = "section_back";
+void to_json(nlohmann::json& obj, const AlignmentLocation& input) {
+    switch(input) {
+        case AlignmentLocation::Back:   obj = "back";   return;
+        case AlignmentLocation::Center: obj = "center"; return;
+        case AlignmentLocation::Belly:  obj = "belly";  return;
     }
-    else if(auto value = std::get_if<SectionBelly>(&input)) {
-        obj["type"] = "section_belly";
+
+    throw std::runtime_error("Unknown alignment location");
+}
+
+void from_json(const nlohmann::json& obj, AlignmentLocation& output) {
+    if(obj == "back") {
+        output = AlignmentLocation::Back;
     }
-    else if(auto value = std::get_if<SectionCenter>(&input)) {
-        obj["type"] = "section_center";
+    else if(obj == "center") {
+        output = AlignmentLocation::Center;
     }
-    else if(auto value = std::get_if<LayerBack>(&input)) {
-        obj["type"] = "layer_back";
-        obj["value"] = value->layer;
-    }
-    else if(auto value = std::get_if<LayerBelly>(&input)) {
-        obj["type"] = "layer_belly";
-        obj["value"] = value->layer;
-    }
-    else if(auto value = std::get_if<LayerCenter>(&input)) {
-        obj["type"] = "layer_center";
-        obj["value"] = value->layer;
+    else if(obj == "belly") {
+        output = AlignmentLocation::Belly;
     }
     else {
-        throw std::runtime_error("Unknown alignment type");
+        throw std::runtime_error("Unknown alignment location");
     }
 }
 
-void from_json(const nlohmann::json& obj, LayerAlignment& output) {
-    if(obj.at("type") == "section_back") {
-        output = SectionBack{};
-    }
-    else if(obj.at("type") == "section_belly") {
-        output = SectionBelly{};
-    }
-    else if(obj.at("type") == "section_center") {
-        output = SectionCenter{};
-    }
-    else if(obj.at("type") == "layer_back") {
-        output = LayerBack {
-            .layer = obj.at("value")
-        };
-    }
-    else if(obj.at("type") == "layer_belly") {
-        output = LayerBelly {
-            .layer = obj.at("value")
-        };
-    }
-    else if(obj.at("type") == "layer_center") {
-        output = LayerCenter {
-            .layer = obj.at("value")
-        };
+void to_json(nlohmann::json& obj, const SectionAlignment& input) {
+    if(input.layer) {
+        obj["layer"] = *input.layer;
     }
     else {
-        throw std::runtime_error("Unknown alignment type");
+        obj["layer"] = nullptr;
     }
+
+    obj["location"] = input.location;
+}
+
+void from_json(const nlohmann::json& obj, SectionAlignment& output) {
+    if(obj.at("layer").is_null()) {
+        output.layer = std::nullopt;
+    }
+    else {
+        output.layer = obj.at("layer").get<std::string>();
+    }
+
+    output.location = obj.at("location").get<AlignmentLocation>();
 }
 
 void to_json(nlohmann::json& obj, const ArrowMass& input) {

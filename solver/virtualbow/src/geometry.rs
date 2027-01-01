@@ -232,7 +232,7 @@ impl TryFrom<&[u8]> for LimbInfo {
 mod tests {
     use assert_matches::assert_matches;
     use std::fmt::{Debug, Formatter};
-    use crate::input::{Arc, Height, Layer, Material, Line, Profile, ProfileSegment, Section, LayerAlignment, Width};
+    use crate::input::{AlignmentLocation, Arc, Height, Layer, Material, Line, Profile, ProfileSegment, Section, SectionAlignment, Width};
     use super::*;
 
     // To make tests below compile
@@ -246,7 +246,7 @@ mod tests {
     fn test_error_conditions() {
         let mut input = BowModel {
             section: Section {
-                alignment: LayerAlignment::SectionCenter,
+                alignment: SectionAlignment::section(AlignmentLocation::Center),
                 width: Width::linear(0.04, 0.01),
                 materials: vec![Material::new("Unnamed", 600.0, 12e9, 6e9)],
                 layers: vec![Layer::new("Default", "Unnamed", Height::constant(0.01))]

@@ -332,8 +332,13 @@ bool TreeModel::setData(const QModelIndex& index, const QVariant& value, int rol
         });
     }
     else if(itemType(index) == ItemType::LAYER && bow().isValidLayerName(name)) {
+        // Also change the name in the alignment if it refers to the layer
         modifyStructure("rename layer", [&](BowModel& bow) {
-            bow.section.layers[row].name = name;
+            Layer& layer = bow.section.layers[row];
+            if(bow.section.alignment.layer == layer.name) {
+                bow.section.alignment.layer = name;
+            }
+            layer.name = name;
         });
     }
     else {

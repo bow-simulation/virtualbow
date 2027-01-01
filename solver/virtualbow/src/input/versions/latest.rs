@@ -14,7 +14,6 @@ pub use version4::DrawLength;
 pub use version4::Handle;
 pub use version4::RigidHandle;
 pub use version4::Layer;
-pub use version4::LayerAlignment;
 pub use version4::Profile;
 pub use version4::ProfileSegment;
 pub use version4::Line;
@@ -40,10 +39,26 @@ pub struct BowModel {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Section {
-    pub alignment: LayerAlignment,
+    pub alignment: SectionAlignment,
     pub width: Width,
     pub materials: Vec<Material>,
     pub layers: Vec<Layer>,
+}
+
+// Defines how the cross-sections are aligned with the profile curve
+// The curve is located at the back side, center or belly side of either the whole section or a specific layer
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SectionAlignment {
+    pub layer: Option<String>,    // Name of the layer, none for the whole section
+    pub location: AlignmentLocation,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum AlignmentLocation {
+    Back,
+    Center,
+    Belly
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -87,7 +102,7 @@ impl From<version4::BowModel> for BowModel {
         }).collect_vec();
 
         let section = Section {
-            alignment: model.section.alignment,
+            alignment: convert_alignment(model.section.alignment),
             width: model.section.width,
             materials,
             layers: model.section.layers,
@@ -105,6 +120,20 @@ impl From<version4::BowModel> for BowModel {
             damping: model.damping,
         }
     }
+}
+
+// The layer and the location were previously combined in a single enum
+fn convert_alignment(alignment: version4::LayerAlignment) -> SectionAlignment {
+    let (layer, location) = match alignment {
+        version4::LayerAlignment::SectionBack => (None, AlignmentLocation::Back),
+        version4::LayerAlignment::SectionBelly => (None, AlignmentLocation::Belly),
+        version4::LayerAlignment::SectionCenter => (None, AlignmentLocation::Center),
+        version4::LayerAlignment::LayerBack(name) => (Some(name), AlignmentLocation::Back),
+        version4::LayerAlignment::LayerBelly(name) => (Some(name), AlignmentLocation::Belly),
+        version4::LayerAlignment::LayerCenter(name) => (Some(name), AlignmentLocation::Center),
+    };
+
+    SectionAlignment { layer, location }
 }
 
 // Colors were previously stored as strings of the form "#rrggbb".

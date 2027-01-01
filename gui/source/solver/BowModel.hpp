@@ -1,6 +1,7 @@
 #pragma once
 #include "ObjectId.hpp"
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <vector>
 #include <array>
 #include <variant>
@@ -213,16 +214,25 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
     segments
 )
 
-struct SectionBack { bool operator==(const SectionBack&) const = default; };
-struct SectionBelly { bool operator==(const SectionBelly&) const = default; };
-struct SectionCenter { bool operator==(const SectionCenter&) const = default; };
-struct LayerBack { std::string layer; bool operator==(const LayerBack&) const = default; };
-struct LayerBelly { std::string layer; bool operator==(const LayerBelly&) const = default; };
-struct LayerCenter { std::string layer; bool operator==(const LayerCenter&) const = default; };
-using LayerAlignment = std::variant<SectionBack, SectionBelly, SectionCenter, LayerBack, LayerBelly, LayerCenter>;
+enum class AlignmentLocation {
+    Back,
+    Center,
+    Belly
+};
 
-void to_json(nlohmann::json& obj, const LayerAlignment& input);
-void from_json(const nlohmann::json& obj, LayerAlignment& output);
+void to_json(nlohmann::json& obj, const AlignmentLocation& input);
+void from_json(const nlohmann::json& obj, AlignmentLocation& output);
+
+// Defines how the cross-sections are aligned with the profile curve: The curve is located
+// at the back side, center or belly side of either the whole section or a specific layer.
+struct SectionAlignment {
+    std::optional<std::string> layer;    // Name of the layer, empty for the whole section
+    AlignmentLocation location;
+    bool operator==(const SectionAlignment&) const = default;
+};
+
+void to_json(nlohmann::json& obj, const SectionAlignment& input);
+void from_json(const nlohmann::json& obj, SectionAlignment& output);
 
 struct Color {
     uint8_t r;
@@ -282,7 +292,7 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
 )
 
 struct Section {
-    LayerAlignment alignment;
+    SectionAlignment alignment;
     Width width;
     std::vector<Material> materials;
     std::vector<Layer> layers;

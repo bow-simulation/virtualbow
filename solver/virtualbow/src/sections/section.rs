@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use itertools::Itertools;
 use nalgebra::{DMatrix, DVector, matrix, SMatrix, SVector, vector};
 use crate::errors::ModelError;
-use crate::input::{Material, LayerAlignment, Section};
+use crate::input::{AlignmentLocation, Material, Section};
 use virtualbow_fem::elements::beam::geometry::CrossSection;
 use virtualbow_num::spline::{BoundaryCondition, CubicSpline, Extrapolation};
 use virtualbow_num::intervals::{Bound, Interval};
@@ -67,47 +67,27 @@ impl LayeredCrossSection {
         stacking.fill_lower_triangle(-1.0, 1);
 
         // The actual y positions are shifted by -y*, where y* is the position where the profile curve is aligned with the section.
-        // Depending on the kind of alignment, the matrix is modified in order to include this shift.
-        match &section.alignment {
-            // The belly of the section is located at y* = y[0] = 0.
-            // Therefore nothing has to be subtracted and the matrix is not modified
-            LayerAlignment::SectionBack => {
-                // Do nothing
-            },
-
-            // The belly of the section is located at y* = y[k-1] = -(h[0] + h[1] + ... + h[n-1]).
-            // Subtracting y* is therefore equivalent to adding 1 to every matrix element.
-            LayerAlignment::SectionBelly => {
-                stacking.add_scalar_mut(1.0)
-            },
-
-            // The section center is located at y* = 0.5*(y[0] + y[k-1]) = 0.5*h[0] + 0.5*h[1] + ... + 0.5*h[n-1].
-            // Subtracting y* is therefore equivalent to adding 0.5 to every matrix element.
-            LayerAlignment::SectionCenter => {
-                stacking.add_scalar_mut(0.5)
-            },
-
-            // The back of layer i is located at y* = y[i] = -(h[0] + h[1] + ... + h[i-1])
-            // Subtracting y* is therefore equivalent to adding 1 to columns 0 to i.
-            LayerAlignment::LayerBack(name) => {
+        // The alignment refers to either a specific layer or the whole section, with the back located at y[i] and the belly at y[j].
+        let (i, j) = match &section.alignment.layer {
+            Some(name) => {
                 let i = *layer_map.get(name).unwrap();    // Unwrap okay because validity has been checked previously
-                stacking.view_mut((0, 0), (k, i)).add_scalar_mut(1.0);
-            }
+                (i, i + 1)
+            },
+            None => (0, n)
+        };
 
-            // The belly of layer i is located at y* = y[i+1] = -(h[0] + h[1] + ... + h[i])
-            // Subtracting y* is therefore equivalent to adding 1 to columns 0 to i+1.
-            LayerAlignment::LayerBelly(name) => {
-                let i = *layer_map.get(name).unwrap();    // Unwrap okay because validity has been checked previously
-                stacking.view_mut((0, 0), (k, i+1)).add_scalar_mut(1.0);
-            }
+        // The position y* is a weighted average of the two, y* = (1 - p)*y[i] + p*y[j].
+        let p = match section.alignment.location {
+            AlignmentLocation::Back => 0.0,
+            AlignmentLocation::Center => 0.5,
+            AlignmentLocation::Belly => 1.0
+        };
 
-            // The center of layer i is located at y* = 0.5*(y[i] + y[i+1]) = -(h[0] + h[1] + ... + 0.5*h[i])
-            // Subtracting y* is therefore equivalent to adding 1 to columns 0 to i and 0.5 to column i+1.
-            LayerAlignment::LayerCenter(name) => {
-                let i = *layer_map.get(name).unwrap();    // Unwrap okay because validity has been checked previously
-                stacking.view_mut((0, 0), (k, i)).add_scalar_mut(1.0);
-                stacking.view_mut((0, i), (k, 1)).add_scalar_mut(0.5);
-            }
+        // Since y = A*h, the position y* is obtained from the same weighted average of the matrix rows i and j.
+        // Subtracting y* is therefore equivalent to subtracting this average from every row of the matrix.
+        let shift = (1.0 - p)*stacking.row(i) + p*stacking.row(j);
+        for mut row in stacking.row_iter_mut() {
+            row -= &shift;
         }
 
         Ok(Self {
@@ -162,14 +142,9 @@ impl LayeredCrossSection {
         }
 
         // Check validity of the alignment specification
-        match &section.alignment {
-            LayerAlignment::LayerBack(name) | LayerAlignment::LayerBelly(name) | LayerAlignment::LayerCenter(name) => {
-                if !layer_map.contains_key(name) {
-                    return Err(ModelError::CrossSectionInvalidLayerName(name.clone()));
-                }
-            }
-            _ => {
-                // Other alignment options don't need validation
+        if let Some(name) = &section.alignment.layer {
+            if !layer_map.contains_key(name) {
+                return Err(ModelError::CrossSectionInvalidLayerName(name.clone()));
             }
         }
 
@@ -343,7 +318,7 @@ mod tests {
     use approx::{assert_abs_diff_eq, assert_relative_eq};
     use assert_matches::assert_matches;
     use nalgebra::{dvector, vector};
-    use crate::input::{Height, Layer, Width};
+    use crate::input::{Height, Layer, SectionAlignment, Width};
     use super::*;
 
     #[test]
@@ -351,38 +326,38 @@ mod tests {
         let materials = vec![Material::new("material", 7000.0, 200e9, 80.9)];
         let width = Width::constant(0.05);
         let layers = vec![Layer::new("layer", "material", Height::constant(0.02))];
-        let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
 
         // 1. Valid single layer model
         assert!(LayeredCrossSection::new(&section).is_ok());
 
         // 2. Invalid width
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, Width::new(vec![]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsTooFew(0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, Width::new(vec![[0.0, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsTooFew(1)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, Width::new(vec![[1.0, 0.05], [0.0, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsNotSorted(1.0, 0.0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, Width::new(vec![[0.1, 0.05], [1.0, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsInvalidRange(0.1, 1.0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, Width::new(vec![[0.0, 0.05], [0.9, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsInvalidRange(0.0, 0.9)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, Width::new(vec![[0.0, 0.05], [1.0, 0.00]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsInvalidValue(1.0, 0.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), Width::new(vec![]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsTooFew(0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), Width::new(vec![[0.0, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsTooFew(1)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), Width::new(vec![[1.0, 0.05], [0.0, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsNotSorted(1.0, 0.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), Width::new(vec![[0.1, 0.05], [1.0, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsInvalidRange(0.1, 1.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), Width::new(vec![[0.0, 0.05], [0.9, 0.05]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsInvalidRange(0.0, 0.9)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), Width::new(vec![[0.0, 0.05], [1.0, 0.00]]), materials.clone(), layers.clone())), Err(ModelError::WidthControlPointsInvalidValue(1.0, 0.0)));
 
         // 3. Invalid layers
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![]))])), Err(ModelError::LayerHeightControlPointsTooFew(_, 0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsTooFew(_, 1)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[1.0, 0.02], [0.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsNotSorted(_, 1.0, 0.0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[-0.1, 0.02], [1.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsInvalidRange(_, -0.1, 1.0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02], [1.1, 0.02]]))])), Err(ModelError::LayerHeightControlPointsInvalidRange(_, 0.0, 1.1)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]]))])), Err(ModelError::LayerHeightControlPointsInvalidInteriorValue(_, 0.5, 0.0)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, -0.1], [0.5, 0.02], [1.0, 0.0]]))])), Err(ModelError::LayerHeightControlPointsInvalidBoundaryValue(_, 0.0, -0.1)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.1, 0.02], [1.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsDiscontinuousBoundary(_, 0.1, 0.02)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02], [0.9, 0.02]]))])), Err(ModelError::LayerHeightControlPointsDiscontinuousBoundary(_, 0.9, 0.02)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![]))])), Err(ModelError::LayerHeightControlPointsTooFew(_, 0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsTooFew(_, 1)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[1.0, 0.02], [0.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsNotSorted(_, 1.0, 0.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[-0.1, 0.02], [1.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsInvalidRange(_, -0.1, 1.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02], [1.1, 0.02]]))])), Err(ModelError::LayerHeightControlPointsInvalidRange(_, 0.0, 1.1)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]]))])), Err(ModelError::LayerHeightControlPointsInvalidInteriorValue(_, 0.5, 0.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, -0.1], [0.5, 0.02], [1.0, 0.0]]))])), Err(ModelError::LayerHeightControlPointsInvalidBoundaryValue(_, 0.0, -0.1)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.1, 0.02], [1.0, 0.02]]))])), Err(ModelError::LayerHeightControlPointsDiscontinuousBoundary(_, 0.1, 0.02)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02], [0.9, 0.02]]))])), Err(ModelError::LayerHeightControlPointsDiscontinuousBoundary(_, 0.9, 0.02)));
 
         // 4. Invalid cross-section
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![])), Err(ModelError::CrossSectionNoLayers));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), vec![], layers.clone())), Err(ModelError::CrossSectionNoMaterials));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "nonexistent", Height::new(vec![[0.0, 0.02], [1.0, 0.02]]))])), Err(ModelError::CrossSectionInvalidMaterialName(_, _)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::LayerBack("nonexistent".to_string()), width.clone(), materials.clone(), layers.clone())), Err(ModelError::CrossSectionInvalidLayerName(_)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::LayerBelly("nonexistent".to_string()), width.clone(), materials.clone(), layers.clone())), Err(ModelError::CrossSectionInvalidLayerName(_)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::LayerCenter("nonexistent".to_string()), width.clone(), materials.clone(), layers.clone())), Err(ModelError::CrossSectionInvalidLayerName(_)));
-        assert_matches!(LayeredCrossSection::new(&Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02], [1.0, 0.0]]))])), Err(ModelError::CrossSectionZeroCombinedHeight(1.0)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![])), Err(ModelError::CrossSectionNoLayers));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), vec![], layers.clone())), Err(ModelError::CrossSectionNoMaterials));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "nonexistent", Height::new(vec![[0.0, 0.02], [1.0, 0.02]]))])), Err(ModelError::CrossSectionInvalidMaterialName(_, _)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::layer("nonexistent", AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone())), Err(ModelError::CrossSectionInvalidLayerName(_)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::layer("nonexistent", AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone())), Err(ModelError::CrossSectionInvalidLayerName(_)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::layer("nonexistent", AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone())), Err(ModelError::CrossSectionInvalidLayerName(_)));
+        assert_matches!(LayeredCrossSection::new(&Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), vec![Layer::new("layer", "material", Height::new(vec![[0.0, 0.02], [1.0, 0.0]]))])), Err(ModelError::CrossSectionZeroCombinedHeight(1.0)));
     }
 
     #[test]
@@ -401,8 +376,8 @@ mod tests {
         let width = Width::linear(ws, we);
         let layers = vec![Layer::new("layer", "material", Height::linear(hs, he))];
 
-        // Section with alignment SectionBack
-        let section = Section::new(LayerAlignment::SectionBack, width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the back of the section
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -426,8 +401,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment SectionBelly
-        let section = Section::new(LayerAlignment::SectionBelly, width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the belly of the section
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -451,8 +426,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he, 0.0]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment SectionCenter
-        let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the center of the section
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -476,8 +451,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he, -0.5*he]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBelly (same as SectionBelly since section consists of only one layer)
-        let section = Section::new(LayerAlignment::LayerBelly("layer".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the belly of the layer (same as the section since it consists of only one layer)
+        let section = Section::new(SectionAlignment::layer("layer", AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -501,8 +476,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he, 0.0]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBack (same as SectionBack since section consists of only one layer)
-        let section = Section::new(LayerAlignment::LayerBack("layer".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the back of the layer (same as the section since it consists of only one layer)
+        let section = Section::new(SectionAlignment::layer("layer", AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -526,8 +501,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerCenter (same as SectionCenter since section consists of only one layer)
-        let section = Section::new(LayerAlignment::LayerCenter("layer".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the center of the layer (same as the section since it consists of only one layer)
+        let section = Section::new(SectionAlignment::layer("layer", AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -584,8 +559,8 @@ mod tests {
             Layer::new("layer_2", "material", Height::linear(hs2, he2))
         ];
 
-        // Section with alignment SectionBack
-        let section = Section::new(LayerAlignment::SectionBack, width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the back of the section
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -609,8 +584,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he0, -(he0 + he1), -(he0 + he1 + he2)]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment SectionBelly
-        let section = Section::new(LayerAlignment::SectionBelly, width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the belly of the section
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -634,8 +609,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1 + he2, he1 + he2, he2, 0.0]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment SectionCenter
-        let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the center of the section
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -659,8 +634,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*(he0 + he1 + he2), 0.5*(he0 + he1 + he2) - he0, 0.5*(he0 + he1 + he2) - he0 - he1, 0.5*(he0 + he1 + he2) - he0 - he1 - he2]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBack for Layer 0
-        let section = Section::new(LayerAlignment::LayerBack("layer_0".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the back of layer 0
+        let section = Section::new(SectionAlignment::layer("layer_0", AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -684,8 +659,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.0, -he0, -(he0 + he1), -(he0 + he1 + he2)]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBelly for Layer 0
-        let section = Section::new(LayerAlignment::LayerBelly("layer_0".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the belly of layer 0
+        let section = Section::new(SectionAlignment::layer("layer_0", AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -709,8 +684,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0, 0.0, -he1, -(he1 + he2)]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerCenter for Layer 0
-        let section = Section::new(LayerAlignment::LayerCenter("layer_0".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the center of layer 0
+        let section = Section::new(SectionAlignment::layer("layer_0", AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -734,8 +709,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he0, -0.5*he0, -0.5*he0 - he1, -0.5*he0 - he1 - he2]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBack for Layer 1
-        let section = Section::new(LayerAlignment::LayerBack("layer_1".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the back of layer 1
+        let section = Section::new(SectionAlignment::layer("layer_1", AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -759,8 +734,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0, 0.0, -he1, -he1 - he2]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBelly for Layer 1
-        let section = Section::new(LayerAlignment::LayerBelly("layer_1".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the belly of layer 1
+        let section = Section::new(SectionAlignment::layer("layer_1", AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -784,8 +759,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1, he1, 0.0, -he2]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerCenter for Layer 1
-        let section = Section::new(LayerAlignment::LayerCenter("layer_1".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the center of layer 1
+        let section = Section::new(SectionAlignment::layer("layer_1", AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -809,8 +784,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![0.5*he1 + he0, 0.5*he1, -0.5*he1, -0.5*he1 - he2]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBack for Layer 2
-        let section = Section::new(LayerAlignment::LayerBack("layer_2".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the back of layer 2
+        let section = Section::new(SectionAlignment::layer("layer_2", AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -834,8 +809,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1, he1, 0.0, -he2]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerBelly for Layer 2
-        let section = Section::new(LayerAlignment::LayerBelly("layer_2".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the belly of layer 2
+        let section = Section::new(SectionAlignment::layer("layer_2", AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -859,8 +834,8 @@ mod tests {
         assert_abs_diff_eq!(section.layer_bounds(1.0).0, dvector![he0 + he1 + he2, he1 + he2, he2, 0.0]);
         assert_abs_diff_eq!(section.layer_bounds(1.0).1, section.layer_heights(1.0));
 
-        // Section with alignment LayerCenter for Layer 2
-        let section = Section::new(LayerAlignment::LayerCenter("layer_2".into()), width.clone(), materials.clone(), layers.clone());
+        // Section aligned at the center of layer 2
+        let section = Section::new(SectionAlignment::layer("layer_2", AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Start
@@ -902,7 +877,7 @@ mod tests {
         let layers = vec![Layer::new("layer", "material", Height::constant(h))];
 
         // Reference point is section center
-        let section = Section::new(LayerAlignment::SectionCenter, width.clone(), materials.clone(), layers.clone());
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
         let C_ref = matrix![
             E*w*h, 0.0, 0.0;
@@ -918,7 +893,7 @@ mod tests {
         assert_abs_diff_eq!(section.stiffness(0.5), C_ref, epsilon=1e-9);
 
         // Reference point is section back
-        let section = Section::new(LayerAlignment::SectionBack, width.clone(), materials.clone(), layers.clone());
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Back), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
         let C_ref = matrix![
             E*w*h, 0.0, E*(w*h*0.5*h);
@@ -934,7 +909,7 @@ mod tests {
         assert_abs_diff_eq!(section.stiffness(0.5), C_ref, epsilon=1e-9);
 
         // Reference point is section belly
-        let section = Section::new(LayerAlignment::SectionBelly, width.clone(), materials.clone(), layers.clone());
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Belly), width.clone(), materials.clone(), layers.clone());
         let section = LayeredCrossSection::new(&section).unwrap();
         let C_ref = matrix![
             E*w*h, 0.0, -E*(w*h*0.5*h);
@@ -993,7 +968,7 @@ mod tests {
         let layer2 = Layer::new("2", "B", Height::constant(h2));
         let layer3 = Layer::new("3", "C", Height::constant(h3));
 
-        let section = Section::new(LayerAlignment::SectionCenter, width.clone(), vec![material1, material2, material3], vec![layer1, layer2, layer3]);
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), vec![material1, material2, material3], vec![layer1, layer2, layer3]);
         let section = LayeredCrossSection::new(&section).unwrap();
 
         let C_ref = matrix![
@@ -1044,7 +1019,7 @@ mod tests {
         let layer4 = Layer::new("4", "S", Height::constant(h));
         let layer5 = Layer::new("5", "C", Height::constant(h));
 
-        let section = Section::new(LayerAlignment::SectionCenter, width.clone(), vec![material_s, material_c], vec![layer1, layer2, layer3, layer4, layer5]);
+        let section = Section::new(SectionAlignment::section(AlignmentLocation::Center), width.clone(), vec![material_s, material_c], vec![layer1, layer2, layer3, layer4, layer5]);
         let section = LayeredCrossSection::new(&section).unwrap();
 
         // Determine generalized strains from normal force and torque by inverting/solving the stiffness relation

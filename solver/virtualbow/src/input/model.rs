@@ -42,7 +42,7 @@ impl BowModel {
                 draw_length: DrawLength::Standard(0.7)
             },
             section: Section {
-                alignment: LayerAlignment::SectionBack,
+                alignment: SectionAlignment::section(AlignmentLocation::Back),
                 width: Width::linear(0.04, 0.01),
                 materials: vec![Material {
                     name: "Material 1".into(),
@@ -276,7 +276,7 @@ impl Profile {
 }
 
 impl Section {
-    pub fn new(alignment: LayerAlignment, width: Width, materials: Vec<Material>, layers: Vec<Layer>) -> Self {
+    pub fn new(alignment: SectionAlignment, width: Width, materials: Vec<Material>, layers: Vec<Layer>) -> Self {
         Self {
             alignment,
             width,
@@ -288,15 +288,7 @@ impl Section {
     pub fn validate(&self) -> Result<(), ModelError> {
         let Self { alignment, materials, layers, width } = self;
 
-        match alignment {
-            LayerAlignment::LayerBack(name) | LayerAlignment::LayerBelly(name) | LayerAlignment::LayerCenter(name) => {
-                name.validate_name().map_err(ModelError::ProfileAnlignemtInvalidLayerName)?;
-            }
-            _ => {
-                // Other alignment options don't need validation
-            }
-        }
-
+        alignment.validate()?;
         width.validate()?;
 
         for material in materials {
@@ -305,6 +297,34 @@ impl Section {
 
         for layer in layers {
             layer.validate()?;
+        }
+
+        Ok(())
+    }
+}
+
+impl SectionAlignment {
+    // Alignment of the profile curve with the whole section
+    pub fn section(location: AlignmentLocation) -> Self {
+        Self {
+            layer: None,
+            location
+        }
+    }
+
+    // Alignment of the profile curve with a specific layer
+    pub fn layer(name: &str, location: AlignmentLocation) -> Self {
+        Self {
+            layer: Some(name.to_string()),
+            location
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), ModelError> {
+        let Self { layer, location: _ } = self;
+
+        if let Some(name) = layer {
+            name.validate_name().map_err(ModelError::ProfileAnlignemtInvalidLayerName)?;
         }
 
         Ok(())

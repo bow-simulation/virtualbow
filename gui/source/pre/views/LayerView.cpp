@@ -11,29 +11,16 @@ LayerView::LayerView(Document* document, int index) {
     auto layer = [index](auto& bow) { return elementAt(bow.section.layers, index); };
 
     // Selection of the layer's material from the available materials
-    auto materialBox = new QComboBox();
-    materialBox->setToolTip(Tooltips::LayerMaterialSelection);
+    auto materialBox = createSelectionBox(Tooltips::LayerMaterialSelection, {});
 
     // Keep the available materials up to date. Connected before the binding, so that the selection is updated afterwards.
     auto updateMaterials = [=] {
-        QStringList names;
+        QList<std::pair<QString, QString>> items;
         for(const Material& material: document->getBow().section.materials) {
-            names.append(QString::fromStdString(material.name));
+            QString name = QString::fromStdString(material.name);
+            items.append({name, Tooltips::LayerMaterialItem.arg(name)});
         }
-
-        QStringList items;
-        for(int i = 0; i < materialBox->count(); ++i) {
-            items.append(materialBox->itemText(i));
-        }
-
-        if(names != items) {
-            QSignalBlocker blocker(materialBox);
-            materialBox->clear();
-            for(const QString& name: names) {
-                materialBox->addItem(name);
-                materialBox->setItemData(materialBox->count() - 1, Tooltips::LayerMaterialItem.arg(name), Qt::ToolTipRole);
-            }
-        }
+        updateItems(materialBox, items);
     };
 
     updateMaterials();

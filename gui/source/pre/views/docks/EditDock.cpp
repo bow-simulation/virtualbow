@@ -7,6 +7,7 @@
 #include "pre/views/DrawView.hpp"
 #include "pre/views/MaterialView.hpp"
 #include "pre/views/LayerView.hpp"
+#include "pre/views/LayersView.hpp"
 #include "pre/views/WidthView.hpp"
 #include "pre/views/StringView.hpp"
 #include "pre/views/MassesView.hpp"
@@ -51,6 +52,7 @@ QWidget* EditDock::createEditor() {
                 case TopLevelItem::SETTINGS: return new SettingsView(document);
                 case TopLevelItem::HANDLE: return new HandleView(document);
                 case TopLevelItem::DRAW: return new DrawView(document);
+                case TopLevelItem::LAYERS: return new LayersView(document);
                 case TopLevelItem::WIDTH: return new WidthView(document);
                 case TopLevelItem::STRING: return new StringView(document);
                 case TopLevelItem::MASSES: return new MassesView(document);
