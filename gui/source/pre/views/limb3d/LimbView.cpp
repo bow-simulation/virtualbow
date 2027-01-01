@@ -202,6 +202,9 @@ void LimbView::updateSelection() {
         makeCurrent();    // For deleting the previous models
         if(document->hasGeometry()) {
             LimbEdges edges(document->getGeometry(), highlightedLayers(), selection->selectedRows(ItemType::SEGMENT), SELECTION_COLOR);
+            if(selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::LAYERS})) {
+                edges.addProfile(document->getGeometry(), SELECTION_COLOR);
+            }
             edges_right = std::make_unique<Model>(edges.lines_right);
             edges_left = std::make_unique<Model>(edges.lines_left);
         }
