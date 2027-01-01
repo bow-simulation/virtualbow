@@ -7,6 +7,7 @@ class QLabel;
 class Document;
 class ProfilePlotView;
 class WidthPlotView;
+class LayersPlotView;
 class HeightPlotView;
 class Selection;
 
@@ -20,17 +21,20 @@ private:
     QLabel* placeholder;
 
     // The plots are created when they are first needed and then kept, so that they don't lose their settings (zoom, visible nodes, etc.)
-    // The profile and the width have a single plot, no matter which item it is shown for. The layers have one plot each, which is found by
-    // the id of the layer. The plots of removed layers are kept as well, because the layers might come back by undo/redo.
+    // The profile, the width and the arrangement of the layers have a single plot each, no matter which item it is shown for. The heights
+    // have one plot per layer, which is found by the id of the layer. The plots of removed layers are kept as well, because the layers might
+    // come back by undo/redo.
     ProfilePlotView* profilePlot;
     WidthPlotView* widthPlot;
-    QMap<ObjectId, HeightPlotView*> layerPlots;
+    LayersPlotView* layersPlot;
+    QMap<ObjectId, HeightPlotView*> heightPlots;
 
     void showPlot(QWidget* plot);
     void showPlaceholder();
     void showProfilePlot();
     void showWidthPlot();
-    void showLayerPlot(ObjectId layerId);
+    void showLayersPlot();
+    void showHeightPlot(ObjectId layerId);
 
     void removePlots();
 };

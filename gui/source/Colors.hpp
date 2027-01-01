@@ -23,6 +23,10 @@ inline const QColor TERTIARY_COLOR = COLOR_PALETTE[2];
 
 inline const QColor SELECTION_COLOR = QColor(180, 0, 180);    // Anything that is selected, e.g. layers and materials
 inline const QColor INACTIVE_COLOR = Qt::lightGray;           // Anything in the background, e.g. intermediate bow shapes
+inline const QColor OUTLINE_COLOR = QColor(38, 38, 38);       // Borders of areas that are filled with a material color
+
+// Opacity of areas in plots that are filled with a material color (0 - 255)
+inline const int MATERIAL_OPACITY = 160;
 
 // Colors for specific components and quantities of the bow
 inline const QColor LIMB_COLOR = Qt::blue;

@@ -132,6 +132,8 @@ add_executable(
     source/pre/views/LayersView.hpp
     source/pre/views/limb2d/HeightPlotView.cpp
     source/pre/views/limb2d/HeightPlotView.hpp
+    source/pre/views/limb2d/LayersPlotView.cpp
+    source/pre/views/limb2d/LayersPlotView.hpp
     source/pre/views/limb2d/ProfilePlotView.cpp
     source/pre/views/limb2d/ProfilePlotView.hpp
     source/pre/views/limb2d/WidthPlotView.cpp

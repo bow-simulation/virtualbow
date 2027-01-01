@@ -8,7 +8,7 @@
 #include <algorithm>
 
 // Paints a square of given color and size with a border around it, which is dark grey and 1px wide by default
-static QPixmap getColorPixmap(const QColor& color, int size, const QColor& borderColor = QColor(38, 38, 38), int borderWidth = 1) {
+static QPixmap getColorPixmap(const QColor& color, int size, const QColor& borderColor = OUTLINE_COLOR, int borderWidth = 1) {
     QPixmap pixmap(size, size);
     pixmap.fill(borderColor);
 

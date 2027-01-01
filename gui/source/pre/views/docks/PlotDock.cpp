@@ -3,6 +3,7 @@
 #include "pre/models/Selection.hpp"
 #include "pre/views/limb2d/WidthPlotView.hpp"
 #include "pre/views/limb2d/HeightPlotView.hpp"
+#include "pre/views/limb2d/LayersPlotView.hpp"
 #include "pre/views/limb2d/ProfilePlotView.hpp"
 #include <QLabel>
 #include <algorithm>
@@ -24,7 +25,8 @@ PlotDock::PlotDock(Document* document, Selection* selection):
     selection(selection),
     placeholder(new PlaceholderLabel()),
     profilePlot(nullptr),
-    widthPlot(nullptr)
+    widthPlot(nullptr),
+    layersPlot(nullptr)
 {
     this->setWindowTitle("Graph");
     this->setObjectName("PlotDock2");    // Required to save state of main window // TODO: Remove 2 after one release cycle?
@@ -49,12 +51,17 @@ PlotDock::PlotDock(Document* document, Selection* selection):
             SelectedItem item = items.first();
 
             if(item.type == ItemType::LAYER) {
-                showLayerPlot(document->getBow().section.layers[item.row].id);
+                showHeightPlot(document->getBow().section.layers[item.row].id);
                 return;
             }
 
             if(item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::WIDTH}) {
                 showWidthPlot();
+                return;
+            }
+
+            if(item == SelectedItem{ItemType::TOPLEVEL, TopLevelItem::LAYERS}) {
+                showLayersPlot();
                 return;
             }
         }
@@ -95,12 +102,20 @@ void PlotDock::showWidthPlot() {
     showPlot(widthPlot);
 }
 
-void PlotDock::showLayerPlot(ObjectId layerId) {
-    if(!layerPlots.contains(layerId)) {
-        layerPlots.insert(layerId, new HeightPlotView(document, layerId));
+void PlotDock::showLayersPlot() {
+    if(layersPlot == nullptr) {
+        layersPlot = new LayersPlotView(document);
     }
 
-    showPlot(layerPlots[layerId]);
+    showPlot(layersPlot);
+}
+
+void PlotDock::showHeightPlot(ObjectId layerId) {
+    if(!heightPlots.contains(layerId)) {
+        heightPlots.insert(layerId, new HeightPlotView(document, layerId));
+    }
+
+    showPlot(heightPlots[layerId]);
 }
 
 void PlotDock::removePlots() {
@@ -116,8 +131,13 @@ void PlotDock::removePlots() {
         widthPlot = nullptr;
     }
 
-    for(HeightPlotView* plot: layerPlots) {
+    if(layersPlot != nullptr) {
+        layersPlot->deleteLater();
+        layersPlot = nullptr;
+    }
+
+    for(HeightPlotView* plot: heightPlots) {
         plot->deleteLater();
     }
-    layerPlots.clear();
+    heightPlots.clear();
 }
