@@ -11,6 +11,7 @@ class ViewModel;
 class InputData;
 class MaterialLegend;
 class Axes;
+class ProfileCurve;
 class QOpenGLShaderProgram;
 class QLabel;
 class Model;
@@ -79,6 +80,7 @@ private:
     // OpenGL
     QOpenGLShaderProgram* color_shader;    // Plain colors without lighting
     QOpenGLShaderProgram* model_shader;    // With lighting
+    QOpenGLShaderProgram* line_shader;     // Lines with a dash-dot pattern
 
     unsigned background_seed;
     std::unique_ptr<Model> background;
@@ -86,5 +88,6 @@ private:
     std::unique_ptr<Model> limb_left;
     std::unique_ptr<Model> edges_right;
     std::unique_ptr<Model> edges_left;
+    std::unique_ptr<ProfileCurve> profile_curve;    // Only present if the profile or any of its segments are selected
     std::unique_ptr<Axes> axes;
 };

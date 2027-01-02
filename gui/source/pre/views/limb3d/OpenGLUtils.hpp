@@ -9,6 +9,7 @@ struct Vertex
     QVector3D position;
     QVector3D normal;
     QVector3D color;
+    float distance;    // From the start of the line, only needed for lines with a pattern
 };
 
 class Bounds {
@@ -36,7 +37,7 @@ class Mesh
 public:
     Mesh(unsigned mode);
 
-    void addVertex(const QVector3D& position, const QVector3D& normal, const QColor& color);
+    void addVertex(const QVector3D& position, const QVector3D& normal, const QColor& color, float distance = 0.0f);
     void addLine(QVector3D p0, QVector3D p1, const QColor& color);
     void addTriangle(QVector3D p0, QVector3D p1, QVector3D p2, const QColor& color);
     void addQuad(QVector3D p0, QVector3D p1, QVector3D p2, QVector3D p3, const QColor& color);

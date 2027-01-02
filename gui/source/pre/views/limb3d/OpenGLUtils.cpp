@@ -63,11 +63,12 @@ Mesh::Mesh(unsigned mode)
 
 }
 
-void Mesh::addVertex(const QVector3D& position, const QVector3D& normal, const QColor& color) {
+void Mesh::addVertex(const QVector3D& position, const QVector3D& normal, const QColor& color, float distance) {
     vertices.push_back({
         .position = position,
         .normal = normal,
-        .color = QVector3D(color.redF(), color.greenF(), color.blueF())
+        .color = QVector3D(color.redF(), color.greenF(), color.blueF()),
+        .distance = distance
     });
 }
 
@@ -155,6 +156,9 @@ void Model::initialize() {
 
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*) offsetof(Vertex, color));
     glEnableVertexAttribArray(2);
+
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*) offsetof(Vertex, distance));
+    glEnableVertexAttribArray(3);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);

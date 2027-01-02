@@ -154,6 +154,8 @@ add_executable(
     source/pre/views/limb3d/MaterialLegend.hpp
     source/pre/views/limb3d/OpenGLUtils.cpp
     source/pre/views/limb3d/OpenGLUtils.hpp
+    source/pre/views/limb3d/ProfileCurve.cpp
+    source/pre/views/limb3d/ProfileCurve.hpp
     source/pre/views/LineView.cpp
     source/pre/views/LineView.hpp
     source/pre/views/MassesView.cpp

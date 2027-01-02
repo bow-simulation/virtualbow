@@ -1,6 +1,7 @@
 #include "LimbView.hpp"
 #include "LimbMesh.hpp"
 #include "LimbEdges.hpp"
+#include "ProfileCurve.hpp"
 #include "Axes.hpp"
 #include "MaterialLegend.hpp"
 #include "ErrorLabel.hpp"
@@ -35,6 +36,7 @@ LimbView::LimbView(Document* document, Selection* selection):
     camera(SCENE_SIZE),
     color_shader(nullptr),
     model_shader(nullptr),
+    line_shader(nullptr),
     background_seed(std::time(nullptr))
 {
     // Anti aliasing
@@ -152,6 +154,7 @@ LimbView::~LimbView() {
     limb_left = nullptr;
     edges_right = nullptr;
     edges_left = nullptr;
+    profile_curve = nullptr;
     axes = nullptr;
     doneCurrent();
 }
@@ -200,13 +203,20 @@ void LimbView::updateSelection() {
         materialLegend->setData(document->getBow().section, selection->selectedRows(ItemType::MATERIAL));
 
         makeCurrent();    // For deleting the previous models
+        profile_curve = nullptr;
         if(document->hasGeometry()) {
-            LimbEdges edges(document->getGeometry(), highlightedLayers(), selection->selectedRows(ItemType::SEGMENT), SELECTION_COLOR);
+            LimbEdges edges(document->getGeometry(), highlightedLayers(), SELECTION_COLOR);
             if(selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::LAYERS})) {
                 edges.addProfile(document->getGeometry(), SELECTION_COLOR);
             }
             edges_right = std::make_unique<Model>(edges.lines_right);
             edges_left = std::make_unique<Model>(edges.lines_left);
+
+            bool profile = selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::PROFILE});
+            QList<int> segments = selection->selectedRows(ItemType::SEGMENT);
+            if(profile || !segments.isEmpty()) {
+                profile_curve = std::make_unique<ProfileCurve>(document->getGeometry(), profile, segments, SELECTION_COLOR);
+            }
         }
         else {
             edges_right = nullptr;
@@ -352,6 +362,14 @@ void LimbView::initializeGL() {
     model_shader->setUniformValue("materialShininess", MATERIAL_SHININESS);
     model_shader->release();
 
+    line_shader = new QOpenGLShaderProgram(this);
+    line_shader->addShaderFromSourceFile(QOpenGLShader::Vertex, ":/shaders/LineShader.vert");
+    line_shader->addShaderFromSourceFile(QOpenGLShader::Fragment, ":/shaders/LineShader.frag");
+    line_shader->bindAttributeLocation("modelPosition", 0);
+    line_shader->bindAttributeLocation("modelColor", 2);
+    line_shader->bindAttributeLocation("modelDistance", 3);
+    line_shader->link();
+
     // Models
 
     createBackground();
@@ -468,6 +486,20 @@ void LimbView::paintGL() {
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ZERO);
+
+        // Draw the profile curve without depth so that it is in front of the limb, because it usually runs through the inside
+        if(profile_curve != nullptr) {
+            QMatrix4x4 transformation = camera.projectionMatrix()*m_model;
+            float pixel_size = camera.pixelSize()*bounds.diagonal()/SCENE_SIZE;
+
+            glDisable(GL_DEPTH_TEST);
+            profile_curve->draw(line_shader, color_shader, transformation, pixel_size, devicePixelRatio());
+            if(symmetry) {
+                transformation.scale(-1.0f, 1.0f, 1.0f);    // Mirror image for the left limb
+                profile_curve->draw(line_shader, color_shader, transformation, pixel_size, devicePixelRatio());
+            }
+            glEnable(GL_DEPTH_TEST);
+        }
     }
 
     // Draw axes in the bottom left corner if there is a bow, even if its geometry is not available due to invalid input

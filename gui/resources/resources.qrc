@@ -26,6 +26,8 @@
         <file>icons/model-damping.svg</file>
         <file>shaders/ColorShader.vert</file>
         <file>shaders/ColorShader.frag</file>
+        <file>shaders/LineShader.vert</file>
+        <file>shaders/LineShader.frag</file>
         <file>shaders/ModelShader.frag</file>
         <file>shaders/ModelShader.vert</file>
         <file>icons/run-dynamics.png</file>
