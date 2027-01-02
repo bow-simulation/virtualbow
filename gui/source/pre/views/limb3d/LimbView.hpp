@@ -42,11 +42,6 @@ private:
     const float SURFACE_OPACITY = 0.2f;
     const float HIDDEN_SURFACE_OPACITY = 0.07f;
 
-    const QQuaternion ROTATION_PROFILE = QQuaternion();
-    const QQuaternion ROTATION_TOP = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 90.0f);
-    const QQuaternion ROTATION_3D = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 31.0f)
-                                   *QQuaternion::fromAxisAndAngle(0.0f, 1.0f, 0.0f, -28.0f);    // Trimetric view
-
 public:
     LimbView(Document* document, Selection* selection);
     ~LimbView() override;

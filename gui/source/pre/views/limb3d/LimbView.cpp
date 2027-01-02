@@ -314,17 +314,17 @@ void LimbView::exportImage() {
 }
 
 void LimbView::viewProfile() {
-    camera.setRotation(ROTATION_PROFILE);
+    camera.setRotation(0.0f, 0.0f);
     viewFit();
 }
 
 void LimbView::viewTop() {
-    camera.setRotation(ROTATION_TOP);
+    camera.setRotation(0.0f, 90.0f);
     viewFit();
 }
 
 void LimbView::view3D() {
-    camera.setRotation(ROTATION_3D);
+    camera.setRotation(-28.0f, 31.0f);    // Trimetric view
     viewFit();
 }
 

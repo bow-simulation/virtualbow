@@ -4,12 +4,15 @@
 
 const float SCENE_MARGIN = 1.05f;    // Initially visible width relative to the size of the scene
 const float ZOOM_FACTOR = 0.8f;      // Change of the visible width per step of the mouse wheel
-const float TRACKBALL_SIZE = 1.0f;   // Diameter of the ball for rotating with the mouse, relative to the width of the view
+const float ROTATION_SPEED = 180.0f; // Degrees per mouse movement across the whole width of the view
+const float MAX_TILT = 90.0f;        // Limit in degrees for rotating with the mouse, prevents the scene from turning upside down
 
 Camera::Camera(float sceneSize):
     sceneSize(sceneSize),
     viewWidth(1.0f),
-    viewHeight(1.0f)
+    viewHeight(1.0f),
+    turn(0.0f),
+    tilt(0.0f)
 {
     resetShiftAndZoom();
 }
@@ -19,8 +22,9 @@ void Camera::setViewSize(int width, int height) {
     viewHeight = std::max(height, 1);
 }
 
-void Camera::setRotation(const QQuaternion& rotation) {
-    this->rotation = rotation;
+void Camera::setRotation(float turn, float tilt) {
+    this->turn = turn;
+    this->tilt = tilt;
 }
 
 void Camera::resetShiftAndZoom() {
@@ -28,15 +32,11 @@ void Camera::resetShiftAndZoom() {
     visibleWidth = SCENE_MARGIN*sceneSize;
 }
 
-// Rotates like a ball that is turned by dragging a point on its surface (Arcball by Ken Shoemake).
-// The quaternion below rotates by twice the angle between the two points. This has the advantage that the result only depends on
-// where the mouse started and where it is now. Moving it back to the start therefore always restores the initial rotation.
+// Horizontal movements turn the scene, vertical ones tilt it
 void Camera::rotate(const QPointF& from, const QPointF& to) {
-    QVector3D p0 = trackballPoint(from);
-    QVector3D p1 = trackballPoint(to);
-
-    QQuaternion change(QVector3D::dotProduct(p0, p1), QVector3D::crossProduct(p0, p1));
-    rotation = (change*rotation).normalized();    // Normalize to prevent rounding errors from adding up
+    QVector2D angles = ROTATION_SPEED*(viewCoordinates(to) - viewCoordinates(from));
+    turn += angles.x();
+    tilt = std::clamp(tilt - angles.y(), -MAX_TILT, MAX_TILT);
 }
 
 void Camera::shift(const QPointF& from, const QPointF& to) {
@@ -51,7 +51,10 @@ void Camera::zoom(const QPointF& position, float steps) {
 }
 
 QMatrix4x4 Camera::rotationMatrix() const {
-    return QMatrix4x4(rotation.toRotationMatrix());
+    QMatrix4x4 matrix;
+    matrix.rotate(tilt, 1.0f, 0.0f, 0.0f);
+    matrix.rotate(turn, 0.0f, 1.0f, 0.0f);
+    return matrix;
 }
 
 QMatrix4x4 Camera::projectionMatrix() const {
@@ -74,14 +77,4 @@ QVector2D Camera::viewCoordinates(const QPointF& position) const {
         (float(position.x()) - 0.5f*viewWidth)/viewWidth,
         (0.5f*viewHeight - float(position.y()))/viewWidth
     };
-}
-
-// Point (unit vector) on the ball that is turned by the mouse. Towards its edge the ball continues as a hyperbolic surface, so that
-// every position in the view belongs to a point. Dragging there also rotates around the viewing direction.
-QVector3D Camera::trackballPoint(const QPointF& position) const {
-    QVector2D point = 2.0f/TRACKBALL_SIZE*viewCoordinates(position);    // Relative to the radius of the ball
-    float r2 = point.lengthSquared();
-    float z = (r2 < 0.5f) ? std::sqrt(1.0f - r2) : 0.5f/std::sqrt(r2);
-
-    return QVector3D(point, z).normalized();
 }

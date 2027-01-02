@@ -1,8 +1,6 @@
 #pragma once
 #include <QMatrix4x4>
-#include <QQuaternion>
 #include <QVector2D>
-#include <QVector3D>
 #include <QPointF>
 
 // Camera of the 3d view, which is controlled with the mouse. It looks along the negative z-axis and uses a parallel projection, so it
@@ -14,7 +12,7 @@ public:
     explicit Camera(float sceneSize);    // Size (diameter) of the scene, which is expected to be centered around the origin
 
     void setViewSize(int width, int height);    // Size of the view in pixels
-    void setRotation(const QQuaternion& rotation);
+    void setRotation(float turn, float tilt);   // Angles in degrees, see below
     void resetShiftAndZoom();
 
     void rotate(const QPointF& from, const QPointF& to);     // Mouse was dragged between two positions in order to rotate
@@ -27,13 +25,15 @@ public:
 
 private:
     QVector2D viewCoordinates(const QPointF& position) const;
-    QVector3D trackballPoint(const QPointF& position) const;
 
     float sceneSize;
     float viewWidth;
     float viewHeight;
 
-    QQuaternion rotation;
+    // Rotation of the scene in degrees. There is none around the viewing direction, so that its vertical axis stays vertical in the view.
+    float turn;    // Around the vertical axis of the scene
+    float tilt;    // Around the horizontal axis of the view
+
     QVector2D center;       // Point that is shown in the center of the view
     float visibleWidth;     // Section that fits into the width of the view
 };
