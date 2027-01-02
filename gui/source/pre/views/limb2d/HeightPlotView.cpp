@@ -34,8 +34,14 @@ HeightPlotView::HeightPlotView(Document* document, ObjectId layerId):
         replot();
     });
 
+    action_draw_to_scale = new QAction("Draw to scale", this);
+    action_draw_to_scale->setCheckable(true);
+    action_draw_to_scale->setChecked(false);
+    QObject::connect(action_draw_to_scale, &QAction::triggered, this, &HeightPlotView::updatePlot);
+
     QAction* before = contextMenu()->actions().isEmpty() ? nullptr : contextMenu()->actions().front();
     contextMenu()->insertAction(before, action_show_nodes);
+    contextMenu()->insertAction(before, action_draw_to_scale);
     contextMenu()->insertSeparator(before);
 
     // Update on unit and geometry changes
@@ -117,6 +123,10 @@ void HeightPlotView::updatePlot() {
             );
         }
     }
+
+    // Drawing to scale is only possible if both axes show a length
+    action_draw_to_scale->setEnabled(document->hasGeometry());
+    setAspectPolicy(action_draw_to_scale->isChecked() && document->hasGeometry() ? PlotWidget::SCALE_Y : PlotWidget::NONE);
 
     rescaleAxes(true, true, 1.0, 1.05);
     replot();

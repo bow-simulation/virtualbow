@@ -63,21 +63,16 @@ PlotWidget::PlotWidget()
     // Handle aspect ratio
 
     QObject::connect(this, &QCustomPlot::beforeReplot, [&] {
-        switch(aspect_policy) {
-            case SCALE_X: {
-                const QSignalBlocker blocker(this->xAxis);
-                this->xAxis->setScaleRatio(this->yAxis);
-                break;
-            }
-            case SCALE_Y: {
-                const QSignalBlocker blocker(this->yAxis);
-                this->yAxis->setScaleRatio(this->xAxis);
-                break;
-            }
-            case NONE: {
-                break;
-            }
+        if(aspect_policy == NONE) {
+            return;
         }
+
+		// Workaround:
+        // A new axis range can change the width of the tick labels and with it the size of the plot area that the scale depends on.
+        // Therefore update the layout after applying the scale and then apply it a second time.
+        applyAspectPolicy();
+        updateLayout();
+        applyAspectPolicy();
     });
 }
 
@@ -138,6 +133,24 @@ void PlotWidget::setAxesLimits(QCPRange x_range, QCPRange y_range) {
 
 void PlotWidget::setAspectPolicy(AspectPolicy policy) {
     aspect_policy = policy;
+}
+
+void PlotWidget::applyAspectPolicy() {
+    switch(aspect_policy) {
+        case SCALE_X: {
+            const QSignalBlocker blocker(this->xAxis);
+            this->xAxis->setScaleRatio(this->yAxis);
+            break;
+        }
+        case SCALE_Y: {
+            const QSignalBlocker blocker(this->yAxis);
+            this->yAxis->setScaleRatio(this->xAxis);
+            break;
+        }
+        case NONE: {
+            break;
+        }
+    }
 }
 
 QSize PlotWidget::sizeHint() const {

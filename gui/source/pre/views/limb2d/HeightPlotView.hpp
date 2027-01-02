@@ -17,6 +17,8 @@ private:
     QCPGraph* graphPoints;
     QCPGraph* graphSelected;
 
+    QAction* action_draw_to_scale;
+
     void updatePlot();
     void setNodesVisible(bool visible);
 };

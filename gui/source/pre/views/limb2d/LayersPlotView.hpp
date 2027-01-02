@@ -10,6 +10,7 @@ public:
 
 private:
     Document* document;
+    QAction* action_draw_to_scale;
 
     void updatePlot();
 };

@@ -8,6 +8,15 @@
 LayersPlotView::LayersPlotView(Document* document):
     document(document)
 {
+    action_draw_to_scale = new QAction("Draw to scale", this);
+    action_draw_to_scale->setCheckable(true);
+    action_draw_to_scale->setChecked(false);
+    QObject::connect(action_draw_to_scale, &QAction::triggered, this, &LayersPlotView::updatePlot);
+
+    QAction* before = contextMenu()->actions().isEmpty() ? nullptr : contextMenu()->actions().front();
+    contextMenu()->insertAction(before, action_draw_to_scale);
+    contextMenu()->insertSeparator(before);
+
     // Update on unit and geometry changes
     QObject::connect(&Quantities::length, &Quantity::unitChanged, this, &LayersPlotView::updatePlot);
     QObject::connect(document, &Document::geometryChanged, this, &LayersPlotView::updatePlot);
@@ -27,6 +36,7 @@ void LayersPlotView::updatePlot() {
     xAxis->setLabel("Length " + unit.getLabel());
     yAxis->setLabel("Distance from profile " + unit.getLabel());
 
+    setAspectPolicy(action_draw_to_scale->isChecked() ? PlotWidget::SCALE_Y : PlotWidget::NONE);
     clearGraphs();
 
     if(document->hasGeometry()) {

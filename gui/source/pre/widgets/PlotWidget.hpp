@@ -31,4 +31,6 @@ private:
     std::optional<QCPRange> max_x_range;
     std::optional<QCPRange> max_y_range;
     AspectPolicy aspect_policy;
+
+    void applyAspectPolicy();
 };
