@@ -154,6 +154,8 @@ LimbView::~LimbView() {
     limb_left = nullptr;
     edges_right = nullptr;
     edges_left = nullptr;
+    surface_right = nullptr;
+    surface_left = nullptr;
     profile_curve = nullptr;
     axes = nullptr;
     doneCurrent();
@@ -205,22 +207,32 @@ void LimbView::updateSelection() {
         makeCurrent();    // For deleting the previous models
         profile_curve = nullptr;
         if(document->hasGeometry()) {
+            bool profile = selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::PROFILE});
+            bool layers = selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::LAYERS});
+            QList<int> segments = selection->selectedRows(ItemType::SEGMENT);
+
             LimbEdges edges(document->getGeometry(), highlightedLayers(), SELECTION_COLOR);
-            if(selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::LAYERS})) {
+            if(layers) {
                 edges.addProfile(document->getGeometry(), SELECTION_COLOR);
             }
+
+            if(profile || layers || !segments.isEmpty()) {
+                profile_curve = std::make_unique<ProfileCurve>(document->getGeometry(), profile, segments, SELECTION_COLOR);
+                for(size_t section: profile_curve->getSections()) {
+                    edges.addSection(document->getGeometry(), section, SELECTION_COLOR);
+                }
+            }
+
             edges_right = std::make_unique<Model>(edges.lines_right);
             edges_left = std::make_unique<Model>(edges.lines_left);
-
-            bool profile = selection->selectedItems().contains(SelectedItem{ItemType::TOPLEVEL, TopLevelItem::PROFILE});
-            QList<int> segments = selection->selectedRows(ItemType::SEGMENT);
-            if(profile || !segments.isEmpty()) {
-                profile_curve = std::make_unique<ProfileCurve>(document->getGeometry(), profile, segments, SELECTION_COLOR);
-            }
+            surface_right = std::make_unique<Model>(edges.faces_right);
+            surface_left = std::make_unique<Model>(edges.faces_left);
         }
         else {
             edges_right = nullptr;
             edges_left = nullptr;
+            surface_right = nullptr;
+            surface_left = nullptr;
         }
         doneCurrent();
     }
@@ -454,7 +466,7 @@ void LimbView::paintGL() {
             limb_left->draw(model_shader);
         }
 
-        // Draw edges of the selected parts, slightly closer to the viewer so that they aren't covered by the faces they belong to
+        // Draw edges and surface of the selected parts, slightly closer to the viewer so that they aren't covered by the faces they belong to
         QMatrix4x4 m_shift;
         m_shift.translate(0.0f, 0.0f, 0.75f*EDGE_WIDTH*camera.pixelSize());
 
@@ -462,24 +474,30 @@ void LimbView::paintGL() {
         color_shader->setUniformValue("transformation", camera.projectionMatrix()*m_shift*m_model);
         color_shader->release();
 
-        auto drawEdges = [&](float width) {
-            glLineWidth(width*devicePixelRatio());
+        auto drawSelection = [&](float surface_opacity, float edge_opacity, float edge_width) {
+            glBlendColor(0.0f, 0.0f, 0.0f, surface_opacity);
+            surface_right->draw(color_shader);
+            if(symmetry) {
+                surface_left->draw(color_shader);
+            }
+
+            glBlendColor(0.0f, 0.0f, 0.0f, edge_opacity);
+            glLineWidth(edge_width*devicePixelRatio());
             edges_right->draw(color_shader);
             if(symmetry) {
                 edges_left->draw(color_shader);
             }
         };
 
-        drawEdges(EDGE_WIDTH);
-
-        // Draw the hidden parts of the edges again, but thinner and transparent
-        glDepthFunc(GL_GREATER);
         glDepthMask(GL_FALSE);
         glEnable(GL_BLEND);
-        glBlendColor(0.0f, 0.0f, 0.0f, HIDDEN_EDGE_OPACITY);
         glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
 
-        drawEdges(HIDDEN_EDGE_WIDTH);
+        drawSelection(SURFACE_OPACITY, 1.0f, EDGE_WIDTH);
+
+        // Draw the hidden parts again, but thinner and more transparent
+        glDepthFunc(GL_GREATER);
+        drawSelection(HIDDEN_SURFACE_OPACITY, HIDDEN_EDGE_OPACITY, HIDDEN_EDGE_WIDTH);
 
         // Back to the defaults. Resetting the blend function is necessary, because Qt enables blending before each painting.
         glDepthFunc(GL_LESS);

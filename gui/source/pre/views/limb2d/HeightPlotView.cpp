@@ -2,7 +2,6 @@
 #include "Colors.hpp"
 #include "pre/models/Document.hpp"
 #include "pre/models/units/UnitSystem.hpp"
-#include "pre/utils/ColorConversion.hpp"
 #include <algorithm>
 
 HeightPlotView::HeightPlotView(Document* document, ObjectId layerId):
@@ -12,12 +11,12 @@ HeightPlotView::HeightPlotView(Document* document, ObjectId layerId):
     // Line
     graphLine = addGraph();
     graphLine->setName("Line");
-    graphLine->setPen({OUTLINE_COLOR, 2});
+    graphLine->setPen({COLOR_PALETTE[0], 2});
 
     // Control points
     graphPoints = addGraph();
     graphPoints->setName("Points");
-    graphPoints->setScatterStyle({QCPScatterStyle::ssSquare, OUTLINE_COLOR, 8});
+    graphPoints->setScatterStyle({QCPScatterStyle::ssSquare, COLOR_PALETTE[0], 8});
     graphPoints->setLineStyle(QCPGraph::lsNone);
 
     // Selected points
@@ -72,18 +71,6 @@ void HeightPlotView::updatePlot() {
     graphLine->data()->clear();
     graphPoints->data()->clear();
     graphSelected->data()->clear();
-
-    // Fill the area below the line with the color of the layer's material, if it exists
-    const auto& materials = document->getBow().section.materials;
-    auto material = std::ranges::find(materials, layer->material, &Material::name);
-    if(material != materials.end()) {
-        QColor color = toQColor(material->color);
-        color.setAlpha(MATERIAL_OPACITY);
-        graphLine->setBrush(color);
-    }
-    else {
-        graphLine->setBrush(Qt::NoBrush);
-    }
 
     if(document->hasGeometry()) {
         // If the geometry is valid, the x axis shows the length in length units

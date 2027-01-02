@@ -53,7 +53,7 @@ void LayersPlotView::updatePlot() {
             }
 
             QCPGraph* boundary = addGraph();
-            boundary->setPen({OUTLINE_COLOR, 2});
+            boundary->setPen({OUTLINE_COLOR, 1});    // Thinner than the profile curve, which can coincide with a boundary
             boundary->setData(length, distance, true);
         }
 
@@ -71,10 +71,13 @@ void LayersPlotView::updatePlot() {
         }
         graph(section.layers.size())->setName(QString::fromStdString(section.layers.back().name) + " belly");
 
-        // Profile curve, shown in the same color as in the 3d view. Without a name, so that it isn't exported.
+        // Profile curve, shown with the same color and dash-dot pattern as in the 3d view (see LineShader.frag)
+        QPen pen(SELECTION_COLOR, 2, Qt::SolidLine, Qt::FlatCap);
+        pen.setDashPattern({8.0, 2.5, 1.5, 2.5});    // Relative to the line width
+
         QCPGraph* profile = addGraph();
-        profile->setName("");
-        profile->setPen({SELECTION_COLOR, 2, Qt::DashLine});
+        profile->setName("");    // Not exported
+        profile->setPen(pen);
         profile->setData({length.front(), length.back()}, {0.0, 0.0}, true);
 
         // Leave some space at the back and belly, so that the outermost lines are fully visible

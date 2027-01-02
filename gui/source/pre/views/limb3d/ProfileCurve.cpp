@@ -12,7 +12,6 @@
 // Line widths in pixels
 const float CURVE_WIDTH = 2.0f;
 const float SEGMENT_WIDTH = 2.0f;
-const float OUTLINE_WIDTH = 2.0f;
 
 const float DOT_RADIUS = 3.0f;    // In pixels
 const float AREA_OPACITY = 0.2f;
@@ -81,18 +80,6 @@ static std::array<QVector3D, 4> sectionCorners(const LimbInfo& geometry, size_t 
     return {{ back - across, back + across, belly + across, belly - across }};
 }
 
-static Mesh createOutlines(const LimbInfo& geometry, const std::set<size_t>& sections, const QColor& color) {
-    Mesh mesh(GL_LINES);
-    for(size_t section: sections) {
-        auto corners = sectionCorners(geometry, section);
-        for(size_t i = 0; i < 4; ++i) {
-            mesh.addLine(corners[i], corners[(i + 1) % 4], color);
-        }
-    }
-
-    return mesh;
-}
-
 static Mesh createAreas(const LimbInfo& geometry, const std::set<size_t>& sections, const QColor& color) {
     Mesh mesh(GL_QUADS);
     for(size_t section: sections) {
@@ -125,13 +112,16 @@ ProfileCurve::ProfileCurve(const LimbInfo& geometry, bool profileSelected, const
     sections(findSections(geometry, profileSelected, selectedSegments)),
     curve(createCurve(geometry, color)),
     segments(createSegments(geometry, selectedSegments, color)),
-    outlines(createOutlines(geometry, sections, color)),
     areas(createAreas(geometry, sections, color)),
     dot(createDot(color))
 {
     for(size_t section: sections) {
         dotPositions.push_back(curvePoint(geometry, section));
     }
+}
+
+const std::set<size_t>& ProfileCurve::getSections() const {
+    return sections;
 }
 
 void ProfileCurve::draw(QOpenGLShaderProgram* lineShader, QOpenGLShaderProgram* colorShader, const QMatrix4x4& transformation, float pixelSize, float pixelRatio) {
@@ -153,9 +143,6 @@ void ProfileCurve::draw(QOpenGLShaderProgram* lineShader, QOpenGLShaderProgram* 
     areas.draw(colorShader);
     gl->glDisable(GL_BLEND);
     gl->glBlendFunc(GL_ONE, GL_ZERO);
-
-    gl->glLineWidth(OUTLINE_WIDTH*pixelRatio);
-    outlines.draw(colorShader);
 
     gl->glLineWidth(CURVE_WIDTH*pixelRatio);
     curve.draw(lineShader);

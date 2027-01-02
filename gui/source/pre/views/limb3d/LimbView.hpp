@@ -38,6 +38,10 @@ private:
     const float HIDDEN_EDGE_WIDTH = 1.0f;
     const float HIDDEN_EDGE_OPACITY = 0.35f;
 
+    // Surface of the profile curve when the layers are selected
+    const float SURFACE_OPACITY = 0.2f;
+    const float HIDDEN_SURFACE_OPACITY = 0.07f;
+
     const QQuaternion ROTATION_PROFILE = QQuaternion();
     const QQuaternion ROTATION_TOP = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 90.0f);
     const QQuaternion ROTATION_3D = QQuaternion::fromAxisAndAngle(1.0f, 0.0f, 0.0f, 31.0f)
@@ -88,6 +92,8 @@ private:
     std::unique_ptr<Model> limb_left;
     std::unique_ptr<Model> edges_right;
     std::unique_ptr<Model> edges_left;
-    std::unique_ptr<ProfileCurve> profile_curve;    // Only present if the profile or any of its segments are selected
+    std::unique_ptr<Model> surface_right;
+    std::unique_ptr<Model> surface_left;
+    std::unique_ptr<ProfileCurve> profile_curve;    // Only present if the profile, any of its segments or the layers are selected
     std::unique_ptr<Axes> axes;
 };
